@@ -144,3 +144,63 @@ def test_ai_never_invents_price():
     assert out["price_aed"] is None
     out = ai._clean({"price_aed": 45, "category": "x"}, "dates 45 AED")
     assert out["price_aed"] == 45 and out["category"] == "dates"
+
+
+def tg_update(chat_id=555, user=None, **msg):
+    msg.setdefault("chat", {"id": chat_id})
+    msg.setdefault("from", user or {"id": chat_id, "first_name": "Seller"})
+    return {"update_id": 1, "message": msg}
+
+
+@pytest.fixture()
+def tg(client, monkeypatch):
+    from app import main, telegram
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    sent = []
+    monkeypatch.setattr(main.telegram, "send_message",
+                        lambda chat, text, ask_location=False: sent.append((str(chat), text)) or True)
+    monkeypatch.setattr(main.telegram, "download", lambda fid: b"\xff\xd8tg")
+    monkeypatch.setattr(main.telegram, "bot_username", lambda: "DhafraSouqBot")
+    headers = {"X-Telegram-Bot-Api-Secret-Token": telegram.secret()}
+
+    def post(**kw):
+        r = client.post("/telegram", json=tg_update(**kw), headers=headers)
+        assert r.status_code == 200
+        return sent[-1][1]
+    return post, sent
+
+
+def test_telegram_needs_secret(client, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    assert client.post("/telegram", json=tg_update(text="hi")).status_code == 403
+
+
+def test_telegram_seller_and_visitor_order(client, tg):
+    post, sent = tg
+    assert "نعم" in post(text="/start")
+    reply = post(caption="عسل سدر من ليوا بسعر 120 درهم", photo=[{"file_id": "a"}])
+    assert "Draft #1" in reply and "Telegram" in reply and "واتسابك" not in reply
+    assert "Published" in post(text="نعم")
+    assert client.get("/api/products").json()[0]["photo"] == "1.jpg"
+
+    order = client.get("/p/1/order", follow_redirects=False)
+    assert order.headers["location"] == "https://t.me/DhafraSouqBot?start=order_1"
+
+    visitor = {"id": 999, "first_name": "Mariam", "username": "mariam_ad"}
+    reply = post(chat_id=999, user=visitor, text="/start order_1")
+    assert "sent to the seller" in reply
+    seller_msg = [t for chat, t in sent if chat == "555" and "New order request" in t]
+    assert seller_msg and "@mariam_ad" in seller_msg[0]
+    assert client.get("/api/stats").json()["order_clicks"] == 1
+
+
+def test_telegram_order_for_missing_product(client, tg):
+    post, _ = tg
+    assert "no longer available" in post(chat_id=999, text="/start order_42")
+
+
+def test_whatsapp_seller_still_gets_wa_link(client):
+    send(client, Body="dates 40 AED")
+    send(client, Body="YES")
+    loc = client.get("/p/1/order", follow_redirects=False).headers["location"]
+    assert loc.startswith("https://wa.me/971501112233")

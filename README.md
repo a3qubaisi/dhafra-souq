@@ -50,7 +50,16 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000 for the catalog. Run the tests with `pytest`.
 
-## Connect WhatsApp (Twilio sandbox)
+## Connect Telegram (free, recommended for testing)
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and pick a name and username.
+2. Copy the token BotFather gives you into the app's `TELEGRAM_BOT_TOKEN` setting.
+3. Make sure `PUBLIC_BASE_URL` is set. On startup the app connects the bot to
+   `https://<your-app>/telegram` automatically, with a secret header so only Telegram can call it.
+
+The same commands and AI work on Telegram and WhatsApp.
+
+## Connect WhatsApp (Twilio)
 
 1. Twilio console → Messaging → Try it out → *Send a WhatsApp message*; join the sandbox.
 2. Set *When a message comes in* to `https://<your-app>/whatsapp` (POST).

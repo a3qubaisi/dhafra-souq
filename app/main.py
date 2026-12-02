@@ -13,7 +13,9 @@ import qrcode
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
-from . import ai, db, pages, whatsapp
+from fastapi.concurrency import run_in_threadpool
+
+from . import ai, db, pages, telegram, whatsapp
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Dhafra Souq")
@@ -51,9 +53,17 @@ def preview(p) -> str:
              else "No price yet: send it, e.g. 45 AED · ما في سعر: أرسله مثل 45 درهم")
     return (f"📝 Draft #{p['id']}\n{p['name_en']}\n{p['name_ar']}\n{price}\n"
             f"{p['description_en']}\n{p['description_ar']}\n\n"
-            "Reply YES to publish, or send corrections. Your WhatsApp number will be on the "
+            + CONSENT[p["producer"].startswith("telegram:")])
+
+
+CONSENT = {
+    False: ("Reply YES to publish, or send corrections. Your WhatsApp number will be on the "
             "page so visitors can order from you.\n"
-            "أرسل نعم للنشر، أو أرسل التعديلات. سيظهر رقم واتسابك في الصفحة ليطلب منك الزوار.")
+            "أرسل نعم للنشر، أو أرسل التعديلات. سيظهر رقم واتسابك في الصفحة ليطلب منك الزوار."),
+    True: ("Reply YES to publish, or send corrections. Visitors' order requests will come to "
+           "you here on Telegram with their name.\n"
+           "أرسل نعم للنشر، أو أرسل التعديلات. بتوصلك طلبات الزوار هنا في تيليجرام مع أسمائهم."),
+}
 
 
 async def check_signature(request: Request) -> None:
@@ -73,6 +83,72 @@ def save_photo(product_id: int, image: bytes, image_type: str) -> None:
     db.set_photo(product_id, name)
 
 
+def process(sender: str, text: str = "", media: bytes = b"", ctype: str = "") -> str:
+    """Handle one seller message from any channel and return the reply text."""
+    text = (text or "").strip()
+    command = text.upper().lstrip("/")
+    words = command.split()
+
+    if command in ("SELL", "HELP", "HI", "HELLO", "START", "بيع", "مساعدة", "مرحبا",
+                   "السلام عليكم"):
+        return HELP_TEXT
+
+    if command in YES:
+        draft = db.latest_draft(sender)
+        if draft is None:
+            return ("No draft to publish. Send a photo and description first.\n"
+                    "ما في مسودة. أرسل صورة ووصف المنتج أولاً.")
+        db.set_status(draft["id"], "live")
+        link = f"{base_url()}/p/{draft['id']}"
+        return (f"🎉 Published! Your page: {link}\nQR poster to print: {link}/poster\n\n"
+                f"🎉 تم النشر! صفحتك: {link}\nملصق QR للطباعة: {link}/poster")
+
+    if command in ("CANCEL", "إلغاء", "الغاء"):
+        draft = db.latest_draft(sender)
+        if draft is not None:
+            db.set_status(draft["id"], "cancelled")
+        return "Draft deleted.\nتم حذف المسودة."
+
+    if command in ("MY", "منتجاتي"):
+        items = db.producer_products(sender)
+        if not items:
+            return "You have no live products yet.\nما عندك منتجات منشورة بعد."
+        lines = [f"#{p['id']} {p['name_en']} · 👀 {p['views']} · 📷 {p['scans']} · "
+                 f"🛒 {p['order_clicks']}\n{base_url()}/p/{p['id']}" for p in items]
+        return ("Your products (views · QR scans · order requests):\n"
+                "منتجاتك (مشاهدات · مسح · طلبات):\n" + "\n".join(lines))
+
+    if len(words) == 2 and words[0] in ("REMOVE", "حذف") and words[1].isdigit():
+        if db.set_status(int(words[1]), "hidden", producer=sender):
+            return f"Product #{words[1]} hidden.\nتم إخفاء المنتج رقم {words[1]}."
+        return "That product isn't yours or doesn't exist.\nالمنتج غير موجود أو ليس لك."
+
+    image, image_type = None, "image/jpeg"
+    if media:
+        if ctype.startswith("audio"):
+            text = f"{text} {ai.transcribe(media, ctype)}".strip()
+        elif ctype.startswith("image"):
+            image, image_type = media, ctype
+
+    if not text and image is None:
+        return HELP_TEXT
+
+    draft = db.latest_draft(sender)
+    if draft is not None and image is not None and not text:
+        save_photo(draft["id"], image, image_type)  # photo sent after the description
+    elif draft is not None and image is None:
+        combined = f"{draft['source_text'] or ''}\n{text}".strip()  # a correction
+        db.update_draft(draft["id"], combined, ai.make_listing(combined))
+    else:
+        if draft is not None:
+            db.set_status(draft["id"], "cancelled")
+        new_id = db.create_draft(sender, text, ai.make_listing(text, image, image_type))
+        if image is not None:
+            save_photo(new_id, image, image_type)
+        draft = {"id": new_id}
+    return preview(db.get(draft["id"]))
+
+
 @app.post("/whatsapp")
 async def incoming(
     request: Request,
@@ -83,73 +159,59 @@ async def incoming(
     MediaContentType0: str = Form(None),
 ):
     await check_signature(request)
-    text = (Body or "").strip()
-    command = text.upper()
-    words = command.split()
-
-    if command in ("SELL", "HELP", "HI", "HELLO", "بيع", "مساعدة", "مرحبا", "السلام عليكم"):
-        return xml(HELP_TEXT)
-
-    if command in YES:
-        draft = db.latest_draft(From)
-        if draft is None:
-            return xml("No draft to publish. Send a photo and description first.\n"
-                       "ما في مسودة. أرسل صورة ووصف المنتج أولاً.")
-        db.set_status(draft["id"], "live")
-        link = f"{base_url()}/p/{draft['id']}"
-        return xml(f"🎉 Published! Your page: {link}\nQR poster to print: {link}/poster\n\n"
-                   f"🎉 تم النشر! صفحتك: {link}\nملصق QR للطباعة: {link}/poster")
-
-    if command in ("CANCEL", "إلغاء", "الغاء"):
-        draft = db.latest_draft(From)
-        if draft is not None:
-            db.set_status(draft["id"], "cancelled")
-        return xml("Draft deleted.\nتم حذف المسودة.")
-
-    if command in ("MY", "منتجاتي"):
-        items = db.producer_products(From)
-        if not items:
-            return xml("You have no live products yet.\nما عندك منتجات منشورة بعد.")
-        lines = [f"#{p['id']} {p['name_en']} · 👀 {p['views']} · 📷 {p['scans']} · "
-                 f"🛒 {p['order_clicks']}\n{base_url()}/p/{p['id']}" for p in items]
-        return xml("Your products (views · QR scans · order requests):\n"
-                   "منتجاتك (مشاهدات · مسح · طلبات):\n" + "\n".join(lines))
-
-    if len(words) == 2 and words[0] in ("REMOVE", "حذف") and words[1].isdigit():
-        if db.set_status(int(words[1]), "hidden", producer=From):
-            return xml(f"Product #{words[1]} hidden.\nتم إخفاء المنتج رقم {words[1]}.")
-        return xml("That product isn't yours or doesn't exist.\nالمنتج غير موجود أو ليس لك.")
-
-    image, image_type = None, "image/jpeg"
+    media = b""
     if NumMedia and MediaUrl0:
         try:
-            media = whatsapp.fetch_media(MediaUrl0)
+            media = await run_in_threadpool(whatsapp.fetch_media, MediaUrl0)
         except Exception as exc:
             logging.warning("Could not download media: %s", exc)
-            media = b""
-        ctype = MediaContentType0 or ""
-        if ctype.startswith("audio"):
-            text = f"{text} {ai.transcribe(media, ctype)}".strip()
-        elif ctype.startswith("image") and media:
-            image, image_type = media, ctype
+    return xml(await run_in_threadpool(process, From, Body, media, MediaContentType0 or ""))
 
-    if not text and image is None:
-        return xml(HELP_TEXT)
 
-    draft = db.latest_draft(From)
-    if draft is not None and image is not None and not text:
-        save_photo(draft["id"], image, image_type)  # photo sent after the description
-    elif draft is not None and image is None:
-        combined = f"{draft['source_text'] or ''}\n{text}".strip()  # a correction
-        db.update_draft(draft["id"], combined, ai.make_listing(combined))
+def order_request(visitor: dict, product_id: int) -> str:
+    """A visitor tapped Order on a Telegram seller's product: tell the seller."""
+    p = db.get(product_id)
+    if p is None or p["status"] != "live" or not p["producer"].startswith("telegram:"):
+        return "This product is no longer available.\nهذا المنتج غير متوفر حالياً."
+    name = " ".join(filter(None, [visitor.get("first_name"), visitor.get("last_name")])) or "A visitor"
+    handle = f"@{visitor['username']}" if visitor.get("username") else f"tg://user?id={visitor.get('id')}"
+    telegram.send_message(
+        p["producer"].split(":", 1)[1],
+        f"🛒 New order request for #{p['id']} {p['name_en']} / {p['name_ar']}\n"
+        f"From: {name} ({handle})\n\nطلب جديد للمنتج: {p['name_ar']}\nمن: {name} ({handle})")
+    return ("✅ Your order request was sent to the seller. They will message you here on "
+            "Telegram.\nWe shared your Telegram name with the seller.\n\n"
+            "✅ تم إرسال طلبك للبائع، وبيتواصل معك هنا في تيليجرام.\nتمت مشاركة اسمك في تيليجرام مع البائع.")
+
+
+@app.post("/telegram")
+async def telegram_update(request: Request):
+    if not telegram.valid_secret(request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")):
+        raise HTTPException(status_code=403, detail="Invalid Telegram secret")
+    parsed = telegram.parse_message(await request.json())
+    if parsed is None:
+        return {"ok": True}
+    chat_id, text, file_id, ctype, _lat, _lon, user = parsed
+    parts = (text or "").split()
+    if len(parts) == 2 and parts[0] == "/start" and parts[1].startswith("order_") \
+            and parts[1][6:].isdigit():
+        reply = await run_in_threadpool(order_request, user, int(parts[1][6:]))
     else:
-        if draft is not None:
-            db.set_status(draft["id"], "cancelled")
-        new_id = db.create_draft(From, text, ai.make_listing(text, image, image_type))
-        if image is not None:
-            save_photo(new_id, image, image_type)
-        draft = {"id": new_id}
-    return xml(preview(db.get(draft["id"])))
+        media = b""
+        if file_id:
+            try:
+                media = await run_in_threadpool(telegram.download, file_id)
+            except Exception as exc:
+                logging.warning("Could not download Telegram file: %s", exc)
+        reply = await run_in_threadpool(process, f"telegram:{chat_id}", text, media, ctype)
+    await run_in_threadpool(telegram.send_message, chat_id, reply)
+    return {"ok": True}
+
+
+@app.on_event("startup")
+def connect_telegram() -> None:
+    if base_url():
+        telegram.set_webhook(base_url() + "/telegram")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -178,8 +240,14 @@ def order(product_id: int, request: Request):
     p = live_or_404(product_id)
     db.bump(product_id, "order_clicks")
     page_url = f"{base_url() or str(request.base_url).rstrip('/')}/p/{product_id}"
-    return RedirectResponse(pages.whatsapp_order_link(p["producer"], p, page_url),
-                            status_code=303)
+    if p["producer"].startswith("telegram:"):
+        bot = telegram.bot_username()
+        if not bot:
+            raise HTTPException(status_code=503, detail="Ordering is not available right now")
+        target = f"https://t.me/{bot}?start=order_{product_id}"
+    else:
+        target = pages.whatsapp_order_link(p["producer"], p, page_url)
+    return RedirectResponse(target, status_code=303)
 
 
 @app.get("/p/{product_id}/qr.png")

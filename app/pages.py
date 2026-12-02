@@ -104,7 +104,7 @@ def product(p) -> str:
         f'<p class="price">{_price(p)}</p>'
         f'<p>{escape(p["description_en"] or "")}</p>'
         f'<p class="ar">{escape(p["description_ar"] or "")}</p>'
-        f'<a class="btn" href="/p/{p["id"]}/order">Order on WhatsApp · اطلب عبر واتساب</a>'
+        f'<a class="btn" href="/p/{p["id"]}/order">Order now · اطلب الآن</a>'
         '<p class="muted">You order directly from the seller in Al Dhafra. '
         "الطلب يتم مباشرة مع البائع في الظفرة.</p>"
         "</div></div></div>")
