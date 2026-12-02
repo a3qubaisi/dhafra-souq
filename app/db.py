@@ -1,0 +1,118 @@
+"""SQLite storage for producers' products and visitor activity counters."""
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    producer TEXT NOT NULL,
+    source_text TEXT,
+    name_en TEXT, name_ar TEXT,
+    description_en TEXT, description_ar TEXT,
+    price_aed REAL,
+    unit TEXT,
+    category TEXT NOT NULL,
+    photo TEXT,
+    status TEXT NOT NULL,
+    views INTEGER DEFAULT 0,
+    scans INTEGER DEFAULT 0,
+    order_clicks INTEGER DEFAULT 0
+);
+"""
+
+FIELDS = ("name_en", "name_ar", "description_en", "description_ar", "price_aed",
+          "unit", "category")
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@contextmanager
+def connect():
+    path = os.getenv("DATABASE_PATH", "data/souq.db")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.executescript(SCHEMA)
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def create_draft(producer: str, text: str, listing: dict) -> int:
+    with connect() as c:
+        cur = c.execute(
+            f"INSERT INTO products (created_at, producer, source_text, {', '.join(FIELDS)},"
+            " status) VALUES (?,?,?,?,?,?,?,?,?,?, 'draft')",
+            (now(), producer, text, *[listing[f] for f in FIELDS]))
+        return cur.lastrowid
+
+
+def update_draft(product_id: int, text: str, listing: dict) -> None:
+    sets = ", ".join(f"{f}=?" for f in FIELDS)
+    with connect() as c:
+        c.execute(f"UPDATE products SET source_text=?, {sets} WHERE id=?",
+                  (text, *[listing[f] for f in FIELDS], product_id))
+
+
+def set_photo(product_id: int, photo: str) -> None:
+    with connect() as c:
+        c.execute("UPDATE products SET photo=? WHERE id=?", (photo, product_id))
+
+
+def latest_draft(producer: str):
+    with connect() as c:
+        return c.execute("SELECT * FROM products WHERE producer=? AND status='draft'"
+                         " ORDER BY id DESC LIMIT 1", (producer,)).fetchone()
+
+
+def set_status(product_id: int, status: str, producer: str | None = None) -> bool:
+    query, args = "UPDATE products SET status=? WHERE id=?", [status, product_id]
+    if producer:
+        query += " AND producer=?"
+        args.append(producer)
+    with connect() as c:
+        return c.execute(query, args).rowcount == 1
+
+
+def get(product_id: int):
+    with connect() as c:
+        return c.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone()
+
+
+def producer_products(producer: str) -> list:
+    with connect() as c:
+        return c.execute("SELECT * FROM products WHERE producer=? AND status='live'"
+                         " ORDER BY id", (producer,)).fetchall()
+
+
+def live_products(category: str | None = None) -> list:
+    query, args = "SELECT * FROM products WHERE status='live'", []
+    if category:
+        query += " AND category=?"
+        args.append(category)
+    with connect() as c:
+        return c.execute(query + " ORDER BY id DESC", args).fetchall()
+
+
+def bump(product_id: int, column: str) -> None:
+    if column not in ("views", "scans", "order_clicks"):
+        raise ValueError(column)
+    with connect() as c:
+        c.execute(f"UPDATE products SET {column}={column}+1 WHERE id=?", (product_id,))
+
+
+def stats() -> dict:
+    with connect() as c:
+        row = c.execute(
+            "SELECT COUNT(*) products, COUNT(DISTINCT producer) producers,"
+            " COALESCE(SUM(views),0) views, COALESCE(SUM(scans),0) scans,"
+            " COALESCE(SUM(order_clicks),0) order_clicks FROM products"
+            " WHERE status='live'").fetchone()
+    return dict(row)

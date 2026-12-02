@@ -1,0 +1,7 @@
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.29.0
+python-multipart==0.0.32
+openai==3.61.0
+pytest==9.1.1
+qrcode[pil]==8.2

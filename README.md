@@ -1,0 +1,72 @@
+# Dhafra Souq · سوق الظفرة
+
+**Tatweer Hackathon Edition 2 · Track 2: Community**
+Team Lafy: Abdulla Alqubaisi, Eissa Alqubaisi, Reem Alqubaisi
+
+Hundreds of thousands of people visit Al Dhafra every year, with Liwa Festival the
+biggest event, but most of what they spend leaves when they do. Dhafra Souq lets any
+farm or family business in Al Dhafra put a product online in one minute from WhatsApp,
+with no shop, website or English needed. Visitors scan a QR code at the stall and keep
+ordering directly from the seller on WhatsApp long after the festival ends.
+
+## Who in Al Dhafra gains, and what they gain
+
+- **Farms and date producers, honey keepers, home cooks, Sadu and craft makers, tour guides:**
+  a bilingual product page and a printable QR poster, made from a voice note.
+- **Young people from the region:** they can run listings for elders and earn by helping
+  sellers (the WhatsApp flow is simple enough to teach in minutes).
+- **Proof it works:** every page counts views, QR scans and order requests per product,
+  so we can show real demand (see `docs/evidence.md`).
+
+## How it works
+
+1. A seller sends a photo plus a voice note or message, for example
+   "تمر خلاص من ليوا، كيلو بـ 45 درهم".
+2. AI (or offline rules) writes the listing in Arabic and English, with category and price.
+   It never invents a price the seller didn't give.
+3. The seller checks the draft, sends corrections if needed, and replies **نعم / YES**.
+4. They get their product page and a QR poster to print for the stall.
+5. Visitors scan the QR or browse the catalog, then tap *Order on WhatsApp*, which opens
+   a chat with the seller and a ready-made message.
+
+WhatsApp commands: `منتجاتي` / `MY` (products and stats), `حذف 3` / `REMOVE 3` (hide),
+`إلغاء` / `CANCEL` (drop draft), `مساعدة` / `HELP`.
+
+## Privacy and consent
+
+- A product goes live only after the seller replies YES, and the draft tells them their
+  WhatsApp number will be shown so visitors can order.
+- Sellers can hide any product at any time; only they can hide their own products.
+- Visitors' data is not collected; orders happen directly between visitor and seller.
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env          # optional: add keys
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000 for the catalog. Run the tests with `pytest`.
+
+## Connect WhatsApp (Twilio sandbox)
+
+1. Twilio console → Messaging → Try it out → *Send a WhatsApp message*; join the sandbox.
+2. Set *When a message comes in* to `https://<your-app>/whatsapp` (POST).
+3. Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` to the app settings.
+
+## Deploy (Render)
+
+Push to GitHub, then on Render choose *New → Blueprint* and select this repo. Add your keys
+under *Environment*. On the free plan the database resets on restart, so add a Render disk
+before collecting real evidence.
+
+## Built with
+
+Python, FastAPI, SQLite, qrcode, Twilio WhatsApp API, OpenAI (vision + speech-to-text).
+AI tools used are listed in `docs/ai-tools.md`.
+
+## License
+
+MIT, open source as required by the Tatweer Hackathon.
