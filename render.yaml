@@ -16,6 +16,6 @@ services:
       - key: TWILIO_AUTH_TOKEN
         sync: false
       - key: TWILIO_WHATSAPP_FROM
-        value: whatsapp:+17372212163
+        value: whatsapp:+16625064183
       - key: PUBLIC_BASE_URL
         sync: false
