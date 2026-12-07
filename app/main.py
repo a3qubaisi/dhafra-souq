@@ -10,15 +10,22 @@ import os
 from pathlib import Path
 
 import qrcode
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from fastapi.concurrency import run_in_threadpool
 
-from . import ai, db, pages, telegram, whatsapp
+from . import ai, db, pages, pwa, telegram, whatsapp
+from .sell_page import SELL_HTML
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Dhafra Souq")
+pwa.register(app, name="Dhafra Souq · سوق الظفرة", short="Dhafra Souq",
+             description="Buy directly from Al Dhafra's farms and family businesses.",
+             color="#7a3e1d", background="#f6eddc", start_url="/", shell=["/", "/sell"])
+
+MAX_PHOTO = 10 * 1024 * 1024
+MAX_AUDIO = 10 * 1024 * 1024
 
 HELP_TEXT = (
     "Dhafra Souq 🌴 sell to visitors, during the festival and after.\n"
@@ -214,6 +221,115 @@ def connect_telegram() -> None:
         telegram.set_webhook(base_url() + "/telegram")
 
 
+def normalize_phone(raw: str) -> str | None:
+    """Turn '050 123 4567', '+971501234567' or '00971…' into '+971501234567'."""
+    digits = "".join(ch for ch in (raw or "") if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("05") and len(digits) == 10:
+        digits = "971" + digits[1:]
+    elif digits.startswith("5") and len(digits) == 9:
+        digits = "971" + digits
+    return f"+{digits}" if 9 <= len(digits) <= 15 else None
+
+
+def check_key(seller_key) -> str:
+    key = str(seller_key or "")
+    if not 8 <= len(key) <= 64:
+        raise HTTPException(status_code=400, detail="Invalid seller key")
+    return db.seller_id(key)
+
+
+def public_fields(p) -> dict:
+    return {k: p[k] for k in p.keys() if k not in ("producer", "source_text", "contact")}
+
+
+@app.get("/sell", response_class=HTMLResponse)
+def sell_page():
+    return SELL_HTML
+
+
+@app.post("/api/listing")
+async def api_listing(
+    seller_key: str = Form(...),
+    text: str = Form(""),
+    photo: UploadFile | None = File(None),
+    audio: UploadFile | None = File(None),
+):
+    producer = check_key(seller_key)
+    image, image_type = None, "image/jpeg"
+    if photo is not None:
+        image = await photo.read(MAX_PHOTO + 1)
+        if len(image) > MAX_PHOTO:
+            raise HTTPException(status_code=413, detail="Photo too large")
+        image_type = photo.content_type or "image/jpeg"
+        if not image_type.startswith("image"):
+            raise HTTPException(status_code=400, detail="Photo must be an image")
+        image = image or None
+    text = (text or "").strip()[:1500]
+    if audio is not None:
+        sound = await audio.read(MAX_AUDIO + 1)
+        if len(sound) > MAX_AUDIO:
+            raise HTTPException(status_code=413, detail="Voice note too long")
+        if sound:
+            spoken = await run_in_threadpool(ai.transcribe, sound, audio.content_type or "audio/webm")
+            text = f"{text} {spoken}".strip()
+    if not text and not image:
+        raise HTTPException(status_code=400, detail="Send a photo, voice note or description")
+    listing = await run_in_threadpool(ai.make_listing, text, image, image_type)
+    product_id = db.create_draft(producer, text, listing)
+    if image:
+        save_photo(product_id, image, image_type)
+    return public_fields(db.get(product_id))
+
+
+@app.post("/api/listing/{product_id}/publish")
+async def api_publish(product_id: int, request: Request):
+    body = await request.json()
+    producer = check_key(body.get("seller_key"))
+    if body.get("consent") is not True:
+        raise HTTPException(status_code=400, detail="Please agree to show your number")
+    contact = normalize_phone(str(body.get("whatsapp", "")))
+    if contact is None:
+        raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    fields = {}
+    for f in ("name_en", "name_ar", "description_en", "description_ar", "unit"):
+        fields[f] = str(body.get(f) or "").strip()[:400]
+    if not (fields["name_ar"] or fields["name_en"]):
+        raise HTTPException(status_code=400, detail="Add a product name")
+    fields["name_ar"] = fields["name_ar"] or fields["name_en"]
+    fields["name_en"] = fields["name_en"] or fields["name_ar"]
+    category = body.get("category")
+    fields["category"] = category if category in ai.CATEGORIES else "other"
+    price = body.get("price_aed")
+    try:
+        price = float(price) if price not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid price")
+    if price is not None and not 0 < price <= 100000:
+        raise HTTPException(status_code=400, detail="Invalid price")
+    fields["price_aed"] = int(price) if price is not None and price.is_integer() else price
+    if not db.publish(product_id, producer, fields, contact):
+        raise HTTPException(status_code=404, detail="Listing not found")
+    base = base_url() or str(request.base_url).rstrip("/")
+    url = f"{base}/p/{product_id}"
+    return {"id": product_id, "url": url, "poster": f"{url}/poster", "qr": f"/p/{product_id}/qr.png"}
+
+
+@app.post("/api/my")
+async def api_my(request: Request):
+    producer = check_key((await request.json()).get("seller_key"))
+    return [public_fields(p) for p in db.producer_products(producer)]
+
+
+@app.post("/api/listing/{product_id}/hide")
+async def api_hide(product_id: int, request: Request):
+    producer = check_key((await request.json()).get("seller_key"))
+    if not db.set_status(product_id, "hidden", producer=producer):
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return {"ok": True}
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(category: str | None = None):
     if category not in ai.CATEGORIES:
@@ -246,7 +362,7 @@ def order(product_id: int, request: Request):
             raise HTTPException(status_code=503, detail="Ordering is not available right now")
         target = f"https://t.me/{bot}?start=order_{product_id}"
     else:
-        target = pages.whatsapp_order_link(p["producer"], p, page_url)
+        target = pages.whatsapp_order_link(p["contact"] or p["producer"], p, page_url)
     return RedirectResponse(target, status_code=303)
 
 
@@ -272,8 +388,7 @@ def api_stats():
 
 @app.get("/api/products")
 def api_products():
-    return [{k: p[k] for k in p.keys() if k not in ("producer", "source_text")}
-            for p in db.live_products()]
+    return [public_fields(p) for p in db.live_products()]
 
 
 @app.get("/media/{name}")

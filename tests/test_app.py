@@ -204,3 +204,91 @@ def test_whatsapp_seller_still_gets_wa_link(client):
     send(client, Body="YES")
     loc = client.get("/p/1/order", follow_redirects=False).headers["location"]
     assert loc.startswith("https://wa.me/971501112233")
+
+
+KEY = "seller-key-123456"
+
+
+def make_listing(client, **form):
+    form.setdefault("seller_key", KEY)
+    return client.post("/api/listing", data=form,
+                       files={"photo": ("p.jpg", b"\xff\xd8souq", "image/jpeg")})
+
+
+def publish_body(**extra):
+    body = {"seller_key": KEY, "name_ar": "تمر خلاص", "name_en": "Khalas dates",
+            "price_aed": 45, "unit": "1 kg", "category": "dates",
+            "description_ar": "من ليوا", "description_en": "From Liwa",
+            "whatsapp": "050 111 2233", "consent": True}
+    body.update(extra)
+    return body
+
+
+def test_seller_app_full_flow(client):
+    r = make_listing(client, text="تمر خلاص من ليوا الكيلو بـ 45 درهم")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["status"] == "draft" and d["price_aed"] == 45 and d["photo"] == "1.jpg"
+    assert "producer" not in d and "contact" not in d
+    assert client.get("/p/1").status_code == 404
+
+    pub = client.post("/api/listing/1/publish", json=publish_body())
+    assert pub.status_code == 200
+    out = pub.json()
+    assert out["url"] == "https://souq.example.com/p/1" and out["qr"] == "/p/1/qr.png"
+    page = client.get("/p/1")
+    assert page.status_code == 200 and "Khalas dates" in page.text and "AED 45 / 1 kg" in page.text
+    loc = client.get("/p/1/order", follow_redirects=False).headers["location"]
+    assert loc.startswith("https://wa.me/971501112233?text=")
+
+    mine = client.post("/api/my", json={"seller_key": KEY}).json()
+    assert [p["id"] for p in mine] == [1] and mine[0]["order_clicks"] == 1
+    assert client.post("/api/my", json={"seller_key": "someone-else-key"}).json() == []
+
+    assert client.post("/api/listing/1/hide", json={"seller_key": "someone-else-key"}).status_code == 404
+    assert client.post("/api/listing/1/hide", json={"seller_key": KEY}).status_code == 200
+    assert client.get("/p/1").status_code == 404
+
+
+def test_seller_app_voice_listing(client, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main.ai, "transcribe", lambda a, c: "عسل سدر بسعر 120 درهم")
+    r = client.post("/api/listing", data={"seller_key": KEY},
+                    files={"audio": ("v.m4a", b"aud", "audio/mp4")})
+    assert r.status_code == 200 and r.json()["category"] == "honey" and r.json()["price_aed"] == 120
+
+
+def test_publish_validation(client):
+    make_listing(client, text="dates 40 AED")
+    bad = [publish_body(consent=False), publish_body(whatsapp="123"),
+           publish_body(name_ar="", name_en=""), publish_body(price_aed=-5),
+           publish_body(price_aed="abc")]
+    for body in bad:
+        assert client.post("/api/listing/1/publish", json=body).status_code == 400
+    other = publish_body(seller_key="another-seller-key")
+    assert client.post("/api/listing/1/publish", json=other).status_code == 404
+    assert client.post("/api/listing/1/publish", json=publish_body(category="bogus")).status_code == 200
+    assert client.get("/api/products").json()[0]["category"] == "other"
+
+
+def test_listing_needs_content_and_key(client):
+    assert client.post("/api/listing", data={"seller_key": KEY}).status_code == 400
+    assert client.post("/api/listing", data={"seller_key": "x", "text": "dates"}).status_code == 400
+
+
+def test_phone_normalization():
+    from app.main import normalize_phone
+    assert normalize_phone("050 111 2233") == "+971501112233"
+    assert normalize_phone("+971 50 111 2233") == "+971501112233"
+    assert normalize_phone("00971501112233") == "+971501112233"
+    assert normalize_phone("501112233") == "+971501112233"
+    assert normalize_phone("12") is None
+
+
+def test_souq_installable(client):
+    home = client.get("/")
+    assert "manifest.webmanifest" in home.text and "/sell" in home.text
+    assert "serviceWorker" in client.get("/sell").text
+    m = client.get("/manifest.webmanifest").json()
+    assert m["start_url"] == "/" and m["short_name"] == "Dhafra Souq"
+    assert client.get("/icon-512.png").content[:4] == b"\x89PNG"

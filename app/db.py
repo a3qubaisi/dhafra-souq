@@ -39,6 +39,10 @@ def connect():
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
+        try:  # added for the installable app: seller's WhatsApp number for orders
+            conn.execute("ALTER TABLE products ADD COLUMN contact TEXT")
+        except sqlite3.OperationalError:
+            pass
         yield conn
         conn.commit()
     finally:
@@ -116,3 +120,20 @@ def stats() -> dict:
             " COALESCE(SUM(order_clicks),0) order_clicks FROM products"
             " WHERE status='live'").fetchone()
     return dict(row)
+
+
+def seller_id(seller_key: str) -> str:
+    """Web sellers are identified by a secret key kept on their phone, stored hashed."""
+    import hashlib
+    salt = os.getenv("SELLER_SALT", "dhafra-souq")
+    return "seller:" + hashlib.sha256(f"{salt}:{seller_key}".encode()).hexdigest()[:24]
+
+
+def publish(product_id: int, producer: str, fields: dict, contact: str) -> bool:
+    sets = ", ".join(f"{f}=?" for f in FIELDS)
+    with connect() as c:
+        cur = c.execute(
+            f"UPDATE products SET {sets}, contact=?, status='live' WHERE id=? AND producer=?"
+            " AND status IN ('draft','live')",
+            (*[fields[f] for f in FIELDS], contact, product_id, producer))
+        return cur.rowcount == 1

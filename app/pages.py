@@ -3,6 +3,7 @@ from html import escape
 from urllib.parse import quote
 
 from .ai import CATEGORIES
+from .pwa import head_tags
 
 STYLE = """
 <style>
@@ -61,7 +62,7 @@ def _photo(p) -> str:
 def page(title: str, body: str) -> str:
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(title)}</title>{STYLE}</head><body>{body}"
+            f"<title>{escape(title)}</title>{head_tags('Dhafra Souq', '#7a3e1d')}{STYLE}</head><body>{body}"
             "<footer>Dhafra Souq · سوق الظفرة — Tatweer Hackathon 2026</footer></body></html>")
 
 
@@ -88,7 +89,10 @@ def catalog(products, stats: dict, active: str | None) -> str:
     body = (
         "<header><h1>Dhafra Souq · سوق الظفرة</h1>"
         "<p>Buy directly from Al Dhafra's farms and family businesses — at the festival "
-        "and after you go home · اشترِ مباشرة من مزارع وأسر الظفرة</p></header>"
+        "and after you go home · اشترِ مباشرة من مزارع وأسر الظفرة</p>"
+        '<a href="/sell" style="display:inline-block;margin-top:10px;background:#fff;color:#7a3e1d;'
+        'padding:9px 16px;border-radius:20px;text-decoration:none;font-weight:600">'
+        "🌴 اعرض منتجاتك · Sell your products</a></header>"
         f'<div class="wrap"><div class="stats">{stat_html}</div>'
         f'<div class="chips">{"".join(chips)}</div><div class="grid">{"".join(cards)}</div></div>')
     return page("Dhafra Souq · سوق الظفرة", body)

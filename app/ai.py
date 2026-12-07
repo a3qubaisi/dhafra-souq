@@ -55,12 +55,18 @@ def _client():
     return OpenAI()
 
 
+def audio_ext(content_type: str) -> str:
+    """File extension Whisper understands, from e.g. 'audio/webm;codecs=opus'."""
+    sub = (content_type or "").split(";")[0].split("/")[-1].strip().lower()
+    return {"mpeg": "mp3", "x-m4a": "m4a", "aac": "m4a", "": "ogg"}.get(sub, sub)
+
+
 def transcribe(audio: bytes, content_type: str = "audio/ogg") -> str:
     client = _client()
     if client is None or not audio:
         return ""
     buf = io.BytesIO(audio)
-    buf.name = "voice.ogg" if "ogg" in content_type else f"voice.{content_type.split('/')[-1]}"
+    buf.name = f"voice.{audio_ext(content_type)}"
     try:
         result = client.audio.transcriptions.create(
             model=os.getenv("OPENAI_TRANSCRIBE_MODEL", "whisper-1"), file=buf)

@@ -1,0 +1,229 @@
+"""Seller screen (installable app): photo + voice → AI listing → edit → publish → QR."""
+import json
+
+from .ai import CATEGORIES
+from .pwa import head_tags
+
+_CATS = json.dumps({k: f"{ar} · {en}" for k, (en, ar) in CATEGORIES.items()}, ensure_ascii=False)
+
+SELL_HTML = """<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>البيع في سوق الظفرة · Sell on Dhafra Souq</title>
+""" + head_tags("Dhafra Souq", "#7a3e1d") + """
+<style>
+  :root { --sand:#f6eddc; --palm:#3f6b3a; --date:#7a3e1d; --ink:#2b211b; --muted:#6f625a; --ok:#1f8f4e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; background:var(--sand);
+         color:var(--ink); padding-bottom:env(safe-area-inset-bottom); }
+  header { background:var(--date); color:#fff; padding:calc(14px + env(safe-area-inset-top)) 18px 14px;
+           display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  header h1 { margin:0; font-size:19px; } header small { display:block; opacity:.8; font-size:12px; }
+  header a { color:#fff; font-size:13px; text-decoration:none; border:1px solid #ffffff66; padding:6px 10px;
+             border-radius:20px; white-space:nowrap; }
+  main { max-width:520px; margin:0 auto; padding:14px; }
+  .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; }
+  .card h2 { margin:0 0 8px; font-size:16px; }
+  .en { color:var(--muted); font-size:12px; direction:ltr; unicode-bidi:isolate; }
+  .big { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:2px dashed #c9a77c;
+         border-radius:12px; background:#fffaf2; color:var(--date); font-size:17px; padding:16px; cursor:pointer;
+         font-family:inherit; }
+  .big.on { border-style:solid; background:#fdecea; border-color:#c0392b; color:#c0392b; }
+  #preview { width:100%; max-height:260px; object-fit:cover; border-radius:10px; margin-top:10px; display:none; }
+  audio { width:100%; margin-top:10px; display:none; }
+  label.f { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input[type=text], input[type=tel], input[type=number], textarea, select {
+    width:100%; border:1px solid #d9cbb2; border-radius:10px; padding:10px; font-family:inherit; font-size:15px;
+    background:#fff; }
+  textarea { min-height:64px; resize:vertical; }
+  .row { display:flex; gap:8px; } .row > div { flex:1; }
+  .ltr { direction:ltr; text-align:left; }
+  .main { width:100%; background:var(--palm); color:#fff; border:0; border-radius:14px; padding:16px;
+          font-size:18px; font-family:inherit; cursor:pointer; margin-top:4px; }
+  .main:disabled { background:#a9b8a6; }
+  .ghost { background:none; border:1px solid #d9cbb2; border-radius:10px; padding:8px 12px; font-family:inherit;
+           cursor:pointer; color:var(--ink); }
+  .hidden { display:none !important; }
+  .check { display:flex; gap:8px; align-items:flex-start; font-size:14px; margin-top:12px; }
+  .done img.qr { width:200px; height:200px; display:block; margin:10px auto; }
+  .links a { display:block; margin:8px 0; color:var(--palm); font-size:15px; overflow-wrap:anywhere; }
+  .mine .item { display:flex; justify-content:space-between; align-items:center; gap:8px;
+                border-bottom:1px solid #eee; padding:10px 0; font-size:14px; }
+  .mine .item:last-child { border-bottom:0; }
+  .stats { color:var(--muted); font-size:12px; }
+  .note { font-size:12px; color:var(--muted); text-align:center; margin:10px 4px 20px; }
+  .spin { display:inline-block; animation:s 1s linear infinite; } @keyframes s { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🌴 البيع في سوق الظفرة</h1><small>Sell on Dhafra Souq</small></div>
+  <a href="/">🛍️ السوق · Shop</a>
+</header>
+<main>
+  <section id="step1">
+    <div class="card">
+      <h2>١. صورة المنتج <span class="en">Product photo</span></h2>
+      <label class="big" for="photo">📷 التقط صورة · Take a photo</label>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+      <img id="preview" alt="">
+    </div>
+    <div class="card">
+      <h2>٢. تكلم عن منتجك <span class="en">Describe it by voice</span></h2>
+      <p style="margin:0 0 8px;font-size:14px">قول اسمه وسعره وشو يميزه · Say its name, price and what makes it special</p>
+      <button type="button" id="rec" class="big">🎙️ سجّل · Record</button>
+      <audio id="playback" controls></audio>
+      <label class="f">أو اكتب · Or type</label>
+      <textarea id="text" placeholder="مثال: تمر خلاص من مزرعتنا في ليوا، الكيلو بـ 45 درهم"></textarea>
+    </div>
+    <button id="make" class="main" disabled>✨ اكتب إعلاني بالذكاء الاصطناعي · Create my listing</button>
+  </section>
+
+  <section id="step2" class="hidden">
+    <div class="card">
+      <h2>٣. راجع الإعلان <span class="en">Check your listing</span></h2>
+      <label class="f">الاسم بالعربي · Name (Arabic)</label><input type="text" id="name_ar">
+      <label class="f">الاسم بالإنجليزي · Name (English)</label><input type="text" id="name_en" class="ltr">
+      <div class="row">
+        <div><label class="f">السعر (درهم) · Price (AED)</label><input type="number" id="price_aed" min="0" step="0.5" inputmode="decimal"></div>
+        <div><label class="f">الوحدة · Unit</label><input type="text" id="unit" placeholder="1 kg"></div>
+      </div>
+      <label class="f">الفئة · Category</label><select id="category"></select>
+      <label class="f">الوصف بالعربي · Description (Arabic)</label><textarea id="description_ar"></textarea>
+      <label class="f">الوصف بالإنجليزي · Description (English)</label><textarea id="description_en" class="ltr"></textarea>
+    </div>
+    <div class="card">
+      <h2>٤. رقم واتساب للطلبات <span class="en">WhatsApp number for orders</span></h2>
+      <input type="tel" id="whatsapp" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="tel">
+      <label class="check"><input type="checkbox" id="consent">
+        <span>أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة.<br>
+        <span class="en">I agree my number appears on the product page so visitors can order from me.</span></span></label>
+    </div>
+    <button id="publish" class="main" disabled>🚀 انشر · Publish</button>
+    <p style="text-align:center"><button class="ghost" id="back">↩︎ رجوع · Back</button></p>
+  </section>
+
+  <section id="step3" class="hidden">
+    <div class="card done" style="text-align:center">
+      <h2>🎉 تم النشر! · Published!</h2>
+      <img class="qr" id="qr" alt="QR">
+      <div class="links">
+        <a id="pageLink" target="_blank"></a>
+        <a id="posterLink" target="_blank">🖨️ اطبع ملصق QR لمحلك · Print the QR poster for your stall</a>
+      </div>
+      <button class="ghost" id="share">📤 شارك · Share</button>
+    </div>
+    <button class="main" id="another">➕ أضف منتج آخر · Add another product</button>
+  </section>
+
+  <div id="mineCard" class="card hidden" style="margin-top:12px">
+    <h2>منتجاتي <span class="en">My products</span></h2>
+    <div id="mine" class="mine"></div>
+  </div>
+  <p class="note">تُحفظ منتجاتك على هذا الجهاز. لا نأخذ أي عمولة — الطلب يتم بينك وبين الزبون مباشرة.<br>
+    <span class="en" style="display:block">Your products are linked to this phone. No commission — orders go straight between you and the customer.</span></p>
+</main>
+
+<script>
+const CATS = """ + _CATS + """;
+const $ = id => document.getElementById(id);
+const FIELDS = ["name_ar","name_en","price_aed","unit","category","description_ar","description_en"];
+function store(k, f) { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch (e) { return f; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+let key = store("souq_key", null);
+if (!key) { key = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); save("souq_key", key); }
+let photo = null, audio = null, audioType = "", draftId = null, recorder = null, chunks = [], lastUrl = "";
+
+for (const [k, label] of Object.entries(CATS)) { const o = document.createElement("option"); o.value = k; o.textContent = label; $("category").append(o); }
+$("whatsapp").value = store("souq_phone", "");
+
+function ready1() { $("make").disabled = !(photo || audio || $("text").value.trim()); }
+function ready2() { $("publish").disabled = !($("consent").checked && $("whatsapp").value.replace(/\\D/g, "").length >= 9 && ($("name_ar").value.trim() || $("name_en").value.trim())); }
+["whatsapp","name_ar","name_en"].forEach(id => $(id).addEventListener("input", ready2));
+$("consent").addEventListener("change", ready2);
+$("text").addEventListener("input", ready1);
+
+$("photo").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  photo = await shrink(f); $("preview").src = URL.createObjectURL(photo); $("preview").style.display = "block"; ready1();
+});
+function shrink(file) {
+  return new Promise(res => { const img = new Image();
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => res(b || file), "image/jpeg", .82); };
+    img.onerror = () => res(file); img.src = URL.createObjectURL(file); });
+}
+$("rec").addEventListener("click", async () => {
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    recorder = new MediaRecorder(stream); chunks = [];
+    recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+    recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); audioType = recorder.mimeType || "audio/webm";
+      audio = new Blob(chunks, {type: audioType}); $("playback").src = URL.createObjectURL(audio); $("playback").style.display = "block";
+      $("rec").classList.remove("on"); $("rec").textContent = "🎙️ إعادة التسجيل · Record again"; ready1(); };
+    recorder.start(); $("rec").classList.add("on"); $("rec").textContent = "⏹️ إيقاف · Stop";
+  } catch (e) { alert("لم نتمكن من استخدام الميكروفون · Microphone not available"); }
+});
+
+$("make").addEventListener("click", async () => {
+  $("make").disabled = true; $("make").innerHTML = '<span class="spin">⏳</span> الذكاء الاصطناعي يكتب… · AI is writing…';
+  const fd = new FormData(); fd.append("seller_key", key); fd.append("text", $("text").value.trim());
+  if (photo) fd.append("photo", photo, "photo.jpg");
+  if (audio) fd.append("audio", audio, "voice." + (audioType.includes("mp4") ? "m4a" : "webm"));
+  try {
+    const r = await fetch("/api/listing", {method: "POST", body: fd}); if (!r.ok) throw 0;
+    const d = await r.json(); draftId = d.id;
+    for (const f of FIELDS) $(f).value = d[f] ?? "";
+    $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); ready2(); scrollTo(0, 0);
+  } catch (e) { alert("لم ينجح، حاول مرة أخرى · Didn't work, please try again"); }
+  $("make").disabled = false; $("make").textContent = "✨ اكتب إعلاني بالذكاء الاصطناعي · Create my listing";
+});
+$("back").addEventListener("click", () => { $("step2").classList.add("hidden"); $("step1").classList.remove("hidden"); });
+
+$("publish").addEventListener("click", async () => {
+  $("publish").disabled = true;
+  const body = {seller_key: key, whatsapp: $("whatsapp").value, consent: $("consent").checked};
+  for (const f of FIELDS) body[f] = $(f).value;
+  body.price_aed = body.price_aed === "" ? null : Number(body.price_aed);
+  try {
+    const r = await fetch(`/api/listing/${draftId}/publish`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error((await r.json()).detail || "");
+    const d = await r.json(); save("souq_phone", $("whatsapp").value); lastUrl = d.url;
+    $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
+    $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
+  } catch (e) { alert("لم يتم النشر · Not published\\n" + (e.message || "")); $("publish").disabled = false; }
+});
+$("share").addEventListener("click", () => {
+  if (navigator.share) navigator.share({title: "Dhafra Souq · سوق الظفرة", url: lastUrl}).catch(() => {});
+  else { navigator.clipboard?.writeText(lastUrl); alert("تم نسخ الرابط · Link copied"); }
+});
+$("another").addEventListener("click", () => location.reload());
+
+async function loadMine() {
+  try {
+    const items = await fetch("/api/my", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({seller_key: key})}).then(r => r.json());
+    if (!items.length) { $("mineCard").classList.add("hidden"); return; }
+    $("mine").replaceChildren(...items.map(p => {
+      const row = document.createElement("div"); row.className = "item";
+      const info = document.createElement("div");
+      const a = document.createElement("a"); a.href = `/p/${p.id}`; a.textContent = p.name_ar || p.name_en;
+      const st = document.createElement("div"); st.className = "stats";
+      st.textContent = `👀 ${p.views} · 📷 ${p.scans} · 🛒 ${p.order_clicks}`;
+      info.append(a, st);
+      const hide = document.createElement("button"); hide.className = "ghost"; hide.textContent = "إخفاء · Hide";
+      hide.onclick = async () => { if (!confirm("إخفاء هذا المنتج؟ · Hide this product?")) return;
+        await fetch(`/api/listing/${p.id}/hide`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({seller_key: key})}); loadMine(); };
+      row.append(info, hide); return row;
+    }));
+    $("mineCard").classList.remove("hidden");
+  } catch (e) {}
+}
+loadMine();
+</script>
+</body>
+</html>
+"""
