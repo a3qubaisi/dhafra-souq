@@ -244,6 +244,7 @@ def check_key(seller_key) -> str:
 def public_fields(p) -> dict:
     fields = {k: p[k] for k in p.keys() if k not in ("producer", "source_text", "contact")}
     fields["photos"] = db.photo_list(p)
+    fields["seller"] = db.seller_slug(p["producer"])
     return fields
 
 
@@ -323,7 +324,8 @@ async def api_publish(product_id: int, request: Request):
     if price is not None and not 0 < price <= 100000:
         raise HTTPException(status_code=400, detail="Invalid price")
     fields["price_aed"] = int(price) if price is not None and price.is_integer() else price
-    if not db.publish(product_id, producer, fields, contact):
+    shop = " ".join(str(body.get("shop") or "").split())[:60]
+    if not db.publish(product_id, producer, fields, contact, shop):
         raise HTTPException(status_code=404, detail="Listing not found")
     base = base_url() or str(request.base_url).rstrip("/")
     url = f"{base}/p/{product_id}"
@@ -348,7 +350,7 @@ async def api_hide(product_id: int, request: Request):
 def home(category: str | None = None):
     if category not in ai.CATEGORIES:
         category = None
-    return pages.catalog(db.live_products(category), db.stats(), category)
+    return pages.catalog(db.live_products(category), db.stats(), category, lambda x: db.seller_slug(x['producer']))
 
 
 def live_or_404(product_id: int):
@@ -362,7 +364,18 @@ def live_or_404(product_id: int):
 def product_page(product_id: int, src: str | None = None):
     p = live_or_404(product_id)
     db.bump(product_id, "scans" if src == "qr" else "views")
-    return pages.product(p)
+    return pages.product(p, db.seller_slug(p["producer"]))
+
+
+@app.get("/s/{slug}", response_class=HTMLResponse)
+def seller_page(slug: str, p: int | None = None):
+    products = db.seller_products(slug)
+    if not products:
+        raise HTTPException(status_code=404, detail="Seller not found")
+    chosen = next((x for x in products if x["id"] == p), None)
+    if chosen is not None:
+        db.bump(chosen["id"], "views")
+    return pages.seller(slug, products, chosen)
 
 
 @app.get("/p/{product_id}/order")

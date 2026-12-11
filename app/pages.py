@@ -104,66 +104,196 @@ def _gallery(p) -> str:
             f'<p class="count">📷 {len(photos)}<span class="swipe"> — اسحب لرؤية المزيد · swipe for more</span></p></div>')
 
 
-def page(title: str, body: str) -> str:
+def page(title: str, body: str, extra: str = "") -> str:
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(title)}</title>{head_tags('Dhafra Souq', '#7a3e1d')}{STYLE}</head><body>{body}"
-            "<footer>Dhafra Souq · سوق الظفرة — Tatweer Hackathon 2026</footer></body></html>")
+            f"<title>{escape(title)}</title>{head_tags('Dhafra Souq', '#7a3e1d')}{STYLE}{extra}</head><body>"
+            "<script>document.documentElement.classList.add('js')</script>"
+            f"{body}<footer>Dhafra Souq · سوق الظفرة — Tatweer Hackathon 2026</footer></body></html>")
 
 
-def catalog(products, stats: dict, active: str | None) -> str:
-    chips = [f'<a class="chip{" on" if not active else ""}" href="/">All · الكل</a>']
+STORE_STYLE = """
+<style>
+  body { background:radial-gradient(1200px 600px at 85% -10%, #fbe6c4 0%, transparent 60%),
+                    radial-gradient(900px 500px at -10% 30%, #e7efdc 0%, transparent 55%), var(--sand);
+         background-attachment:fixed; }
+  .top { position:fixed; inset:0 0 auto 0; z-index:20; display:flex; align-items:center; justify-content:space-between;
+         padding:14px max(18px, calc((100vw - 1200px) / 2)); transition:background .25s, box-shadow .25s; }
+  .top.solid { background:rgba(246,237,220,.82); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+               box-shadow:0 1px 0 rgba(122,62,29,.12); }
+  .logo { text-decoration:none; color:var(--date); font-weight:800; font-size:19px; }
+  .logo small { font-weight:500; color:var(--muted); font-size:12px; margin-inline-start:6px; }
+  .pill { text-decoration:none; background:var(--date); color:#fff; padding:9px 16px; border-radius:22px;
+          font-size:14px; font-weight:600; white-space:nowrap; }
+  .hero { min-height:92vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          text-align:center; padding:110px 22px 60px; position:relative; overflow:hidden; }
+  .hero .eyebrow { color:var(--palm); font-weight:600; letter-spacing:.3px; margin:0 0 10px; font-size:15px; }
+  .hero h1 { font-size:clamp(48px, 11vw, 112px); line-height:1; margin:0; color:var(--date); }
+  .hero h2 { font-size:clamp(22px, 4vw, 40px); margin:8px 0 0; font-weight:600; color:var(--ink); opacity:.8; }
+  .hero .lead { max-width:640px; font-size:clamp(15px, 2vw, 19px); color:var(--muted); margin:18px auto 26px; line-height:1.6; }
+  .cta { display:inline-block; text-decoration:none; background:var(--palm); color:#fff; padding:15px 28px;
+         border-radius:30px; font-size:17px; font-weight:600; box-shadow:0 10px 24px rgba(63,107,58,.25); }
+  .deco { position:absolute; font-size:120px; opacity:.13; pointer-events:none; will-change:transform; }
+  .deco.a { top:16%; left:6%; } .deco.b { bottom:12%; right:7%; font-size:150px; } .deco.c { top:22%; right:16%; font-size:80px; }
+  .cue { position:absolute; bottom:22px; left:50%; transform:translateX(-50%); font-size:28px; color:var(--date);
+         opacity:.6; animation:bob 1.8s ease-in-out infinite; text-decoration:none; }
+  @keyframes bob { 50% { transform:translate(-50%, 8px); } }
+  .shop { max-width:1200px; margin:0 auto; padding:10px 18px 50px; scroll-margin-top:70px; }
+  .shop .chips { justify-content:center; margin-bottom:22px; }
+  .chip { background:rgba(255,255,255,.55); backdrop-filter:blur(6px); }
+  .tiles { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
+  .tile { position:relative; display:block; aspect-ratio:4 / 5; border-radius:18px; overflow:hidden;
+          background:#ead9bd; text-decoration:none; color:#fff; box-shadow:0 6px 18px rgba(60,30,10,.10); }
+  .tile img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s ease; }
+  .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px; }
+  .tile .cap { position:absolute; inset:auto 0 0 0; padding:34px 12px 11px; direction:rtl; text-align:right;
+               background:linear-gradient(transparent, rgba(20,10,5,.72)); }
+  .tile .cap b { display:block; font-size:15px; line-height:1.3; }
+  .tile .cap i { font-style:normal; font-size:13px; opacity:.92; }
+  .tile.current { outline:3px solid var(--palm); outline-offset:2px; }
+  .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  .js .reveal { opacity:0; transform:translateY(28px); transition:opacity .7s ease, transform .7s ease; }
+  .js .reveal.in { opacity:1; transform:none; }
+  .profile { max-width:1200px; margin:0 auto; padding:96px 18px 10px; display:flex; align-items:center; gap:16px;
+             direction:rtl; }
+  .avatar { width:76px; height:76px; border-radius:50%; background:#fff; display:flex; align-items:center;
+            justify-content:center; font-size:40px; box-shadow:0 6px 18px rgba(60,30,10,.12); flex:0 0 auto; }
+  .profile h1 { margin:0; font-size:26px; color:var(--date); }
+  .profile p { margin:4px 0 0; color:var(--muted); }
+  .featured { max-width:1200px; margin:18px auto 8px; padding:0 18px; scroll-margin-top:80px; }
+  .section-title { max-width:1200px; margin:26px auto 12px; padding:0 18px; font-size:18px; }
+  @media (max-width:699px) { .shop .chips { flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start;
+                               margin:0 -18px 18px; padding:0 18px 4px; scrollbar-width:none; }
+                               .shop .chips::-webkit-scrollbar { display:none; } .chip { white-space:nowrap; } }
+  @media (min-width:700px) { .tiles { grid-template-columns:repeat(3, 1fr); gap:16px; } }
+  @media (min-width:1000px) { .tiles { grid-template-columns:repeat(4, 1fr); gap:20px; } .profile h1 { font-size:34px; } }
+  @media (hover:hover) { .tile:hover img { transform:scale(1.06); } }
+  @media (prefers-reduced-motion:reduce) { .js .reveal { opacity:1; transform:none; transition:none; }
+    .cue { animation:none; } .tile img { transition:none; } }
+</style>
+"""
+
+STORE_SCRIPT = """<script>
+(function () {
+  var items = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) { items.forEach(function (e) { e.classList.add('in'); }); }
+  else {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, {threshold: 0.12, rootMargin: '0px 0px -30px 0px'});
+    var n = 0;
+    items.forEach(function (e) {
+      if (e.classList.contains('tile')) { e.style.transitionDelay = (n++ % 4) * 80 + 'ms'; }
+      io.observe(e);
+    });
+  }
+  var top = document.querySelector('.top'), decos = document.querySelectorAll('.deco'),
+      calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ticking = false;
+  function onScroll() {
+    var y = window.scrollY;
+    if (top && !top.classList.contains('keep')) { top.classList.toggle('solid', y > 30); }
+    if (!calm) { decos.forEach(function (d, i) { d.style.transform = 'translateY(' + (y * (0.15 + i * 0.12)) + 'px)'; }); }
+    ticking = false;
+  }
+  addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, {passive: true});
+  onScroll();
+})();
+</script>"""
+
+
+def _tile(p, href: str, current: bool = False) -> str:
+    photos = __import__("app.db", fromlist=["photo_list"]).photo_list(p)
+    name = escape(p["name_ar"] or p["name_en"] or "")
+    img = (f'<img src="/media/{escape(photos[0])}" alt="{name}" loading="lazy">' if photos
+           else f'<div class="noimg">{ICONS.get(p["category"], "🛍️")}</div>')
+    value = p["price_aed"]
+    price = "" if value is None else f'{int(value) if float(value).is_integer() else value} درهم · AED'
+    return (f'<a class="tile reveal{" current" if current else ""}" href="{href}">{img}'
+            f'<span class="cap"><b>{name}</b><i>{price}</i></span></a>')
+
+
+def _nav(solid: bool = False) -> str:
+    return (f'<nav class="top{" solid keep" if solid else ""}"><a class="logo" href="/">🌴 سوق الظفرة'
+            '<small>Dhafra Souq</small></a><a class="pill" href="/sell">بيع منتجاتك · Sell</a></nav>')
+
+
+def catalog(products, stats: dict, active: str | None, slug_of=None) -> str:
+    chips = [f'<a class="chip{" on" if not active else ""}" href="/#shop">All · الكل</a>']
     for key, (en, ar) in CATEGORIES.items():
         on = " on" if key == active else ""
-        chips.append(f'<a class="chip{on}" href="/?category={key}">{ICONS[key]} {en} · {ar}</a>')
-    cards = []
-    for p in products:
-        cards.append(
-            f'<a class="card" href="/p/{p["id"]}">{_photo(p)}<div>'
-            f'<b>{escape(p["name_en"] or "")}</b><br>'
-            f'<span class="ar">{escape(p["name_ar"] or "")}</span><br>'
-            f'<span class="price">{_price(p)}</span></div></a>')
-    if not cards:
-        cards.append('<p class="muted">No products yet · لا توجد منتجات بعد</p>')
-    stat_html = "".join(
-        f'<div class="stat"><b>{stats[k]}</b>{label}</div>'
-        for k, label in (("producers", "Local sellers · بائعون"),
-                         ("products", "Products · منتجات"),
-                         ("scans", "QR scans · مسح"),
-                         ("order_clicks", "Order requests · طلبات")))
+        chips.append(f'<a class="chip{on}" href="/?category={key}#shop">{ICONS[key]} {ar} · {en}</a>')
+    tiles = [_tile(p, f'/s/{slug_of(p) if slug_of else ""}?p={p["id"]}') for p in products]
+    grid = (f'<div class="tiles">{"".join(tiles)}</div>' if tiles
+            else '<p class="empty">لا توجد منتجات بعد · No products yet</p>')
     body = (
-        "<header><h1>Dhafra Souq · سوق الظفرة</h1>"
-        "<p>Buy directly from Al Dhafra's farms and family businesses — at the festival "
-        "and after you go home · اشترِ مباشرة من مزارع وأسر الظفرة</p>"
-        '<a href="/sell" style="display:inline-block;margin-top:10px;background:#fff;color:#7a3e1d;'
-        'padding:9px 16px;border-radius:20px;text-decoration:none;font-weight:600">'
-        "🌴 اعرض منتجاتك · Sell your products</a> "
-        '<a href="/poster" style="display:inline-block;margin-top:10px;color:#fff;padding:9px 4px">'
-        "🖨️ ملصق السوق · Market poster</a></header>"
-        f'<div class="wrap"><div class="stats">{stat_html}</div>'
-        f'<div class="chips">{"".join(chips)}</div><div class="grid">{"".join(cards)}</div></div>')
-    return page("Dhafra Souq · سوق الظفرة", body)
+        _nav()
+        + '<section class="hero"><span class="deco a">🌴</span><span class="deco b">🐪</span>'
+        '<span class="deco c">🍯</span>'
+        '<p class="eyebrow reveal">من مزارع وأسر الظفرة · From Al Dhafra\'s farms and families</p>'
+        '<h1 class="reveal">سوق الظفرة</h1><h2 class="reveal">Dhafra Souq</h2>'
+        '<p class="lead reveal">تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب، '
+        "في المهرجان أو بعد ما ترجع بيتك.<br>Dates, honey, Sadu, perfume and farm produce — order straight "
+        "from the seller on WhatsApp.</p>"
+        '<a class="cta reveal" href="#shop">تسوّق الآن · Shop now</a>'
+        '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
+        f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{grid}</section>'
+        + STORE_SCRIPT)
+    return page("سوق الظفرة · Dhafra Souq", body, STORE_STYLE)
 
 
-def product(p) -> str:
-    body = (
-        '<header><h1><a href="/" style="color:#fff;text-decoration:none">'
-        "Dhafra Souq · سوق الظفرة</a></h1></header>"
-        f'<div class="wrap"><div class="product">{_gallery(p)}<div class="body">'
-        f'<h2 style="margin:0">{escape(p["name_en"] or "")}</h2>'
-        f'<h2 class="ar" style="margin:4px 0 8px">{escape(p["name_ar"] or "")}</h2>'
+def _product_block(p, slug: str | None = None) -> str:
+    more = (f'<a class="share" style="text-align:center;text-decoration:none;color:var(--ink)" href="/s/{slug}">'
+            "🏪 كل منتجات البائع · All products from this seller</a>" if slug else "")
+    return (
+        f'<div class="product">{_gallery(p)}<div class="body">'
+        f'<h2 class="ar" style="margin:0 0 4px">{escape(p["name_ar"] or "")}</h2>'
+        f'<h2 style="margin:0 0 8px;font-weight:600">{escape(p["name_en"] or "")}</h2>'
         f'<p class="price">{_price(p)}</p>'
-        f'<p>{escape(p["description_en"] or "")}</p>'
         f'<p class="ar">{escape(p["description_ar"] or "")}</p>'
-        f'<a class="btn" href="/p/{p["id"]}/order">Order now · اطلب الآن</a>'
-        '<button class="share" onclick="(async()=>{const u=location.href.split(\'?\')[0];'
+        f'<p>{escape(p["description_en"] or "")}</p>'
+        f'<a class="btn" href="/p/{p["id"]}/order">اطلب الآن · Order now</a>'
+        '<button class="share" onclick="(async()=>{const u=location.origin+\'/p/' + str(p["id"]) + '\';'
         'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
         'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
         "📤 شارك مع أهلك وربعك · Share</button>"
+        f"{more}"
         '<p class="muted">You order directly from the seller in Al Dhafra. '
         "الطلب يتم مباشرة مع البائع في الظفرة.</p>"
-        "</div></div></div>")
-    return page(f"{p['name_en']} · Dhafra Souq", body)
+        "</div></div>")
+
+
+def product(p, slug: str | None = None) -> str:
+    body = _nav(solid=True) + f'<div class="wrap" style="padding-top:84px">{_product_block(p, slug)}</div>' + STORE_SCRIPT
+    return page(f"{p['name_ar'] or p['name_en']} · سوق الظفرة", body, STORE_STYLE)
+
+
+def seller(slug: str, products, chosen=None) -> str:
+    shop = next((x["shop"] for x in products if "shop" in x.keys() and x["shop"]), None)
+    counts = {}
+    for x in products:
+        counts[x["category"]] = counts.get(x["category"], 0) + 1
+    top_cat = max(counts, key=counts.get)
+    title = escape(shop) if shop else "بائع من الظفرة"
+    n = len(products)
+    sub = (f'<span style="display:block">{"منتج واحد" if n == 1 else f"{n} منتجات"}'
+           f'{"" if shop else " · بائع من الظفرة"}</span>'
+           f'<span style="display:block;direction:ltr;text-align:start;font-size:13px">'
+           f'{n} product{"" if n == 1 else "s"}{"" if shop else " · Al Dhafra seller"}</span>')
+    featured = (f'<div class="featured reveal" id="p{chosen["id"]}">{_product_block(chosen)}</div>'
+                if chosen is not None else "")
+    tiles = "".join(_tile(x, f'/s/{slug}?p={x["id"]}#p{x["id"]}', chosen is not None and x["id"] == chosen["id"])
+                    for x in products)
+    label = "منتجات البائع · This seller's products"
+    body = (
+        _nav(solid=True)
+        + f'<section class="profile reveal"><div class="avatar">{ICONS.get(top_cat, "🛍️")}</div>'
+        f'<div style="direction:rtl;text-align:right"><h1>{title}</h1><p>{sub}</p></div></section>'
+        + featured
+        + f'<h3 class="section-title reveal">{label}</h3>'
+        f'<section class="shop" style="padding-top:0"><div class="tiles">{tiles}</div></section>'
+        + STORE_SCRIPT)
+    name = chosen["name_ar"] if chosen is not None else (shop or "Seller")
+    return page(f"{name} · سوق الظفرة", body, STORE_STYLE)
 
 
 def poster(p, qr_url: str) -> str:

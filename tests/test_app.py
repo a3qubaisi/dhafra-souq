@@ -125,10 +125,12 @@ def test_new_photo_starts_new_draft(client, monkeypatch):
 def test_catalog_filter_and_escaping(client):
     publish(client, body="<script>alert(1)</script> honey 50 AED")
     home = client.get("/")
-    assert "<script>alert(1)</script>" not in home.text and "&lt;script&gt;" in home.text
-    assert "Local sellers" in home.text
-    assert client.get("/?category=dates").text.count('class="card"') == 0
-    assert client.get("/?category=honey").text.count('class="card"') == 1
+    assert "<script>alert(1)</script>" not in home.text
+    prod = client.get("/p/1").text
+    assert "<script>alert(1)</script>" not in prod and "&lt;script&gt;" in prod
+    assert 'class="hero"' in home.text and home.text.count('class="tile ') == 1
+    assert client.get("/?category=dates").text.count('class="tile ') == 0
+    assert client.get("/?category=honey").text.count('class="tile ') == 1
     assert client.get("/?category=bogus").status_code == 200
 
 
@@ -327,3 +329,30 @@ def test_market_poster_and_qr(client):
         r = client.get(f"/qr/{target}.png")
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert client.get("/qr/other.png").status_code == 404
+
+
+def test_store_tile_opens_seller_profile_with_product(client):
+    a = make_listing(client, text="تمر خلاص 45 درهم").json()
+    client.post(f"/api/listing/{a['id']}/publish", json=publish_body(shop="مزرعة <ليوا>"))
+    b = make_listing(client, text="عسل سدر 250 درهم").json()
+    client.post(f"/api/listing/{b['id']}/publish", json=publish_body(name_ar="عسل سدر", name_en="Sidr honey"))
+    other = client.post("/api/listing", data={"seller_key": "another-seller-77", "text": "سدو 300 درهم"}).json()
+    client.post(f"/api/listing/{other['id']}/publish",
+                json=publish_body(seller_key="another-seller-77", name_ar="سدو", name_en="Sadu"))
+    home = client.get("/").text
+    slug = a["seller"]
+    assert slug == b["seller"] != other["seller"] and len(slug) == 12
+    assert f'href="/s/{slug}?p={a["id"]}"' in home and home.count('class="tile ') == 3
+    prof = client.get(f"/s/{slug}?p={a['id']}")
+    assert prof.status_code == 200
+    t = prof.text
+    assert "مزرعة &lt;ليوا&gt;" in t and "<ليوا>" not in t and "2 منتجات" in t and "2 products" in t
+    assert f'id="p{a["id"]}"' in t and f'/p/{a["id"]}/order' in t and t.count('class="tile ') == 2
+    assert "Sadu" not in t and "0501112233" not in t and "seller:" not in t
+    assert client.get(f"/s/{slug}").status_code == 200
+    assert client.get("/s/000000000000").status_code == 404
+    page = client.get(f"/p/{a['id']}").text
+    assert f'href="/s/{slug}"' in page
+    client.post(f"/api/listing/{a['id']}/hide", json={"seller_key": KEY})
+    client.post(f"/api/listing/{b['id']}/hide", json={"seller_key": KEY})
+    assert client.get(f"/s/{slug}").status_code == 404

@@ -41,7 +41,7 @@ def connect():
     try:
         conn.executescript(SCHEMA)
         # added for the installable app: seller's WhatsApp number, and extra photos (JSON list)
-        for column in ("contact TEXT", "photos TEXT"):
+        for column in ("contact TEXT", "photos TEXT", "shop TEXT"):
             try:
                 conn.execute(f"ALTER TABLE products ADD COLUMN {column}")
             except sqlite3.OperationalError:
@@ -149,11 +149,21 @@ def seller_id(seller_key: str) -> str:
     return "seller:" + hashlib.sha256(f"{salt}:{seller_key}".encode()).hexdigest()[:24]
 
 
-def publish(product_id: int, producer: str, fields: dict, contact: str) -> bool:
+def publish(product_id: int, producer: str, fields: dict, contact: str, shop: str = "") -> bool:
     sets = ", ".join(f"{f}=?" for f in FIELDS)
     with connect() as c:
         cur = c.execute(
-            f"UPDATE products SET {sets}, contact=?, status='live' WHERE id=? AND producer=?"
+            f"UPDATE products SET {sets}, contact=?, shop=?, status='live' WHERE id=? AND producer=?"
             " AND status IN ('draft','live')",
-            (*[fields[f] for f in FIELDS], contact, product_id, producer))
+            (*[fields[f] for f in FIELDS], contact, shop or None, product_id, producer))
         return cur.rowcount == 1
+
+
+def seller_slug(producer: str) -> str:
+    """Public id for a seller's profile page; does not reveal their key or number."""
+    import hashlib
+    return hashlib.sha256(f"profile:{producer}".encode()).hexdigest()[:12]
+
+
+def seller_products(slug: str) -> list:
+    return [p for p in live_products() if seller_slug(p["producer"]) == slug]
