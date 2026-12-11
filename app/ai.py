@@ -17,7 +17,7 @@ CATEGORIES = {
     "food": ("Food & sweets", "أطعمة وحلويات"),
     "crafts": ("Handmade", "صناعات يدوية"),
     "perfume": ("Perfume & oud", "عطور وعود"),
-    "farm": ("Farm produce", "منتجات المزارع"),
+    "farm": ("Ezba produce", "منتجات العزب"),
     "experience": ("Experiences & tours", "تجارب وجولات"),
     "other": ("Other", "أخرى"),
 }
@@ -29,7 +29,7 @@ KEYWORDS = {
     "crafts": ["sadu", "craft", "weav", "handmade", "talli", "سدو", "حرف", "يدوي", "تلي", "خوص"],
     "experience": ["tour", "trip", "camel ride", "camp", "safari", "falcon", "guide",
                    "جولة", "رحلة", "مخيم", "سفاري", "صقر", "ركوب الهجن", "مرشد"],
-    "farm": ["vegetable", "tomato", "cucumber", "milk", "egg", "farm",
+    "farm": ["vegetable", "tomato", "cucumber", "milk", "egg", "farm", "ezba", "camel milk", "عزبة", "عزب", "حلال", "نوق", "لبن", "روب", "سمن",
              "خضار", "طماط", "خيار", "حليب", "بيض", "مزرعة"],
     "food": ["luqaimat", "bread", "regag", "harees", "sweets", "cake", "coffee",
              "لقيمات", "خبز", "رقاق", "هريس", "حلويات", "قهوة", "بلاليط"],
@@ -77,7 +77,7 @@ CAT_TIPS = {   # safe, general fallbacks when the AI is not available
     "perfume": ("البخور والعود لتطييب البيت والملابس واستقبال الضيوف.", "Oud and bakhoor perfume homes and clothes, especially for guests."),
     "crafts": ("شغل يدوي، وكل قطعة تختلف شوي عن الثانية.", "Handmade, so every piece is a little different."),
     "food": ("أطيب لين يُؤكل طازج.", "Best enjoyed fresh."),
-    "farm": ("طازج من المزرعة، والأفضل يُستخدم خلال أيام.", "Fresh from the farm; best used within a few days."),
+    "farm": ("طازج من العزبة، والأفضل يُستخدم خلال أيام.", "Fresh from the ezba; best used within a few days."),
     "experience": ("احجز موعدك مسبقاً على الواتساب.", "Book your time ahead on WhatsApp."),
     "other": ("", ""),
 }

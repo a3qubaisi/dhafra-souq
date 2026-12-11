@@ -75,7 +75,7 @@ STYLE = """
 """
 
 ICONS = {"dates": "🌴", "honey": "🍯", "food": "🍪", "crafts": "🧶", "perfume": "🪔",
-         "farm": "🥬", "experience": "🐪", "other": "🛍️"}
+         "farm": "🥛", "experience": "🐪", "other": "🛍️"}
 
 
 def _price(p) -> str:
@@ -425,7 +425,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         + '<section class="hero"><span class="deco a">🌴</span>'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
-        f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp.")}</p>'
+        f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات العزب — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and ezba produce — order straight from the seller on WhatsApp.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
         + reel +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
