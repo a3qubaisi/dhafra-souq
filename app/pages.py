@@ -317,7 +317,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         '<span class="deco c">🍯</span>'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
-        f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب، في المهرجان أو بعد ما ترجع بيتك.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp, at the festival or after you go home.")}</p>'
+        f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
         + assistant_ui.hero_box() +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
