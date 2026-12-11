@@ -61,6 +61,24 @@ SELL_HTML = """<!DOCTYPE html>
   .mine .item:last-child { border-bottom:0; }
   .stats { color:var(--muted); font-size:12px; }
   .note { font-size:12px; color:var(--muted); text-align:center; margin:10px 4px 20px; }
+  .pc { display:none; } .intro { display:none; }
+  /* computer / laptop: mouse pointer -> no camera button, choose files instead */
+  @media (hover:hover) and (pointer:fine) { .phone-only { display:none; } .pc { display:inline; } .phone { display:none; } }
+  /* wide screens: two-column layout instead of a stretched phone screen */
+  @media (min-width:900px) {
+    header { padding:18px max(28px, calc((100vw - 1100px) / 2)); }
+    header h1 { font-size:24px; }
+    main { max-width:1100px; padding:24px 28px; }
+    .intro { display:flex; gap:14px; margin-bottom:18px; }
+    .intro div { flex:1; background:#fff; border-radius:14px; padding:14px 16px; font-size:14px; }
+    .intro b { display:block; font-size:22px; color:var(--palm); }
+    #step1, #step2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+    #step1 .card, #step2 .card { margin:0; }
+    #step1 > .main, #step2 > .main, #step2 > p { grid-column:1 / -1; }
+    #previews { grid-template-columns:repeat(4,1fr); }
+    #previews img { height:110px; }
+    #step3, #mineCard { max-width:720px; margin-left:auto; margin-right:auto; }
+  }
   .spin { display:inline-block; animation:s 1s linear infinite; } @keyframes s { to { transform:rotate(360deg); } }
 </style>
 </head>
@@ -70,12 +88,17 @@ SELL_HTML = """<!DOCTYPE html>
   <a href="/">🛍️ السوق · Shop</a>
 </header>
 <main>
+  <div class="intro">
+    <div><b>١</b>أضف صور منتجك (لين ٦)<br><span class="en">Add photos of your product (up to 6)</span></div>
+    <div><b>٢</b>تكلم أو اكتب الاسم والسعر<br><span class="en">Say or type the name and price</span></div>
+    <div><b>٣</b>الذكاء الاصطناعي يكتب الإعلان وتنشره مع QR<br><span class="en">AI writes the listing; publish with a QR code</span></div>
+  </div>
   <section id="step1">
     <div class="card">
       <h2>١. صور المنتج <span class="en">Product photos (up to 6)</span></h2>
       <div class="row">
-        <div><label class="big" for="camera">📷 صوّر · Camera</label></div>
-        <div><label class="big" for="gallery">🖼️ من الألبوم · Gallery</label></div>
+        <div class="phone-only"><label class="big" for="camera">📷 صوّر · Camera</label></div>
+        <div><label class="big" for="gallery"><span class="phone">🖼️ من الألبوم · Gallery</span><span class="pc">🖼️ اختر صور من جهازك · Choose photos</span></label></div>
       </div>
       <input id="camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="gallery" type="file" accept="image/*" multiple hidden>

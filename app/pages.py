@@ -42,6 +42,26 @@ STYLE = """
   .stat { background:#fff; border-radius:10px; padding:8px 12px; font-size:13px; }
   .stat b { display:block; font-size:20px; color:var(--palm); }
   footer { text-align:center; font-size:12px; color:var(--muted); padding:16px; }
+  .thumbs { display:flex; gap:6px; padding:8px 12px 0; overflow-x:auto; }
+  .thumbs button { border:2px solid transparent; border-radius:8px; padding:0; background:none; cursor:pointer; flex:0 0 auto; }
+  .thumbs button.on { border-color:var(--date); }
+  .product .thumbs img { width:64px; height:52px; object-fit:cover; border-radius:6px; display:block; }
+  @media (hover:hover) and (pointer:fine) { .gallery { scrollbar-width:none; } .count .swipe { display:none; } }
+  /* wide screens: real desktop layout */
+  @media (min-width:900px) {
+    header { padding:28px max(32px, calc((100vw - 1200px) / 2)); }
+    header h1 { font-size:32px; } header p { font-size:17px; }
+    .wrap { max-width:1200px; padding:24px 32px 40px; }
+    .grid { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:18px; }
+    .card { transition:transform .15s, box-shadow .15s; }
+    .card:hover { transform:translateY(-3px); box-shadow:0 8px 22px rgba(60,30,10,.12); }
+    .card img, .ph { height:210px; }
+    .product { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:start; }
+    .product .media > img, .product .media > .ph, .product .gallery img { height:460px; }
+    .product .body { padding:28px 32px; }
+    .product .body h2 { font-size:28px; }
+    .btn, .share { max-width:420px; }
+  }
 </style>
 """
 
@@ -68,12 +88,20 @@ def _gallery(p) -> str:
     from . import db
     photos = db.photo_list(p)
     if len(photos) < 2:
-        return _photo(p)
+        return f'<div class="media">{_photo(p)}</div>'
     alt = escape(p["name_en"] or "")
     slides = "".join(f'<img src="/media/{escape(x)}" alt="{alt} {n + 1}" loading="lazy">'
                      for n, x in enumerate(photos))
-    return (f'<div class="gallery">{slides}</div>'
-            f'<p class="count">📷 {len(photos)} — اسحب لرؤية المزيد · swipe for more</p>')
+    thumbs = "".join(
+        f'<button type="button" class="{"on" if n == 0 else ""}" aria-label="Photo {n + 1}" onclick="'
+        "var g=this.closest('.media').querySelector('.gallery');"
+        f"g.scrollTo({{left:{n}*g.clientWidth*(getComputedStyle(g).direction==='rtl'?-1:1),behavior:'smooth'}});"
+        "this.parentNode.querySelectorAll('button').forEach(function(b){b.classList.remove('on')});"
+        f"this.classList.add('on')\"><img src=\"/media/{escape(x)}\" alt=\"\"></button>"
+        for n, x in enumerate(photos))
+    return (f'<div class="media"><div class="gallery">{slides}</div>'
+            f'<div class="thumbs">{thumbs}</div>'
+            f'<p class="count">📷 {len(photos)}<span class="swipe"> — اسحب لرؤية المزيد · swipe for more</span></p></div>')
 
 
 def page(title: str, body: str) -> str:

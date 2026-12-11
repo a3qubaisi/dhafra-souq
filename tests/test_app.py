@@ -304,7 +304,7 @@ def test_seller_app_several_photos_gallery(client):
         assert client.get(f"/media/{name}").status_code == 200
     assert client.post("/api/listing/1/publish", json=publish_body()).status_code == 200
     page = client.get("/p/1").text
-    assert 'class="gallery"' in page and page.count('src="/media/1') == 4 and "Share" in page
+    assert 'class="gallery"' in page and page.count('src="/media/1') == 8 and page.count('class="thumbs"') == 1 and "Share" in page
     assert client.post("/api/my", json={"seller_key": KEY}).json()[0]["photos"][3] == "1-3.jpg"
 
 
