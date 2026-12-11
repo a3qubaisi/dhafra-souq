@@ -119,7 +119,7 @@ def page(title: str, body: str, extra: str = "", title_english: str = "") -> str
             f"<title>{escape(title)}</title>{title_en(title_english or title)}{LANG_HEAD}"
             f"{head_tags('Dhafra Souq', '#7a3e1d')}{STYLE}{extra}</head><body>"
             "<script>document.documentElement.classList.add('js')</script>"
-            f"{body}<footer>{L('سوق الظفرة', 'Dhafra Souq')} — Tatweer Hackathon 2026</footer></body></html>")
+            f"{body}<footer>{L('سوق الظفرة', 'Dhafra Souq')}</footer></body></html>")
 
 
 STORE_STYLE = """
