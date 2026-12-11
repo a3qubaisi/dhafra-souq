@@ -83,6 +83,8 @@ MIT, open source as required by the Tatweer Hackathon.
 
 ## Trust & safety
 
+- **Seller accounts.** Sellers sign up with their WhatsApp number and a password and can sign in from any device. Passwords are stored with scrypt and a per-account salt; five wrong tries lock the account for 15 minutes; sessions are HttpOnly, SameSite=Lax cookies (Secure on HTTPS). The order number is always the account's own number. Forgot password: the admin issues a temporary one from `/admin`. Products made on a phone before signing up move into the account on first sign-in.
+
 - **New sellers are checked once.** When `ADMIN_KEY` is set, a seller's first product waits until the market admin approves the number at `/admin`; after that their products go live straight away. Blocked numbers can't publish, and their products are taken down.
 - **Buyers can report a product** (scam, not as described, number isn't the seller's, offensive). One report per person; three different people take the product down until the admin reviews it.
 - **Pay on pickup** advice is shown next to every order button.

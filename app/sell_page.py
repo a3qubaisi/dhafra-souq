@@ -58,6 +58,18 @@ SELL_HTML = """<!DOCTYPE html>
   .ghost { background:none; border:1px solid #d9cbb2; border-radius:10px; padding:8px 12px; font-family:inherit;
            cursor:pointer; color:var(--ink); }
   .hidden { display:none !important; }
+  body.out .intro, body.out #step1, body.out #step2, body.out #step3, body.out #mineCard { display:none !important; }
+  .tabs { display:flex; gap:6px; background:#f3ead9; border-radius:12px; padding:4px; margin-bottom:6px; }
+  .tabs button { flex:1; border:0; background:none; border-radius:10px; padding:10px; font:inherit; font-weight:600; cursor:pointer; color:var(--muted); }
+  .tabs button.on { background:#fff; color:var(--date); box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  input[type=password] { width:100%; border:1px solid #d9cbb2; border-radius:10px; padding:10px; font-family:inherit; font-size:15px; background:#fff; }
+  .pw { position:relative; } .pw button { position:absolute; inset-inline-end:6px; top:50%; transform:translateY(-50%);
+        border:0; background:none; font-size:18px; cursor:pointer; padding:4px 6px; }
+  .aerr { color:#b3261e; font-size:14px; min-height:1.2em; margin:8px 0 0; }
+  .who { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; }
+  .who b { direction:ltr; unicode-bidi:embed; }
+  .wait { background:#fff4d6; border:1px solid #f0d58a; border-radius:12px; padding:10px 12px; font-size:14px; margin:0 0 12px; }
+  input[readonly] { background:#f6f1e7; color:var(--muted); }
   .check { display:flex; gap:8px; align-items:flex-start; font-size:14px; margin-top:12px; }
   .done img.qr { width:200px; height:200px; display:block; margin:10px auto; }
   .links a { display:block; margin:8px 0; color:var(--palm); font-size:15px; overflow-wrap:anywhere; }
@@ -87,12 +99,33 @@ SELL_HTML = """<!DOCTYPE html>
   .spin { display:inline-block; animation:s 1s linear infinite; } @keyframes s { to { transform:rotate(360deg); } }
 </style>
 </head>
-<body>
+<body class="out">
 <header>
   <div><h1>🌴 {{البيع في سوق الظفرة|Sell on Dhafra Souq}}</h1></div>
   <div class="hdr">""" + TOGGLE + """<a href="/">🛍️ {{السوق|Shop}}</a></div>
 </header>
 <main>
+  <section id="auth" class="card hidden">
+    <div class="tabs"><button type="button" class="on" data-tab="login">{{دخول|Sign in}}</button>
+      <button type="button" data-tab="signup">{{حساب جديد|New account}}</button></div>
+    <p class="hint" id="authHint">{{ادخل برقم الواتساب وكلمة السر عشان تبيع وتشوف منتجاتك من أي جهاز.|Sign in with your WhatsApp number and password to sell and see your products on any device.}}</p>
+    <form id="authForm" autocomplete="on">
+      <label class="f">{{رقم الواتساب|WhatsApp number}}</label>
+      <input type="tel" id="aphone" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="username" required>
+      <div id="shopWrap" class="hidden"><label class="f">{{اسم المحل أو المزرعة (اختياري)|Shop or farm name (optional)}}</label>
+        <input type="text" id="ashop" maxlength="60" autocomplete="organization"></div>
+      <label class="f">{{كلمة السر|Password}}</label>
+      <div class="pw"><input type="password" id="apass" minlength="8" maxlength="128" autocomplete="current-password" required>
+        <button type="button" id="peek" aria-label="Show password">👁️</button></div>
+      <p class="hint hidden" id="pwRule">{{٨ حروف أو أرقام على الأقل.|At least 8 characters.}}</p>
+      <p class="aerr" id="aerr"></p>
+      <button class="main" id="authGo">{{دخول|Sign in}}</button>
+    </form>
+    <p class="hint">{{نسيت كلمة السر؟ كلّم إدارة السوق وبيعطونك كلمة سر جديدة.|Forgot your password? Contact the souq team for a new one.}}</p>
+  </section>
+  <div id="whoCard" class="card who hidden"><span>👤 <b id="whoPhone"></b> <span id="whoShop" class="hint"></span></span>
+    <button type="button" class="ghost" id="logout">{{خروج|Sign out}}</button></div>
+  <div id="waitNote" class="wait hidden">⏳ {{حسابك جديد: أول منتج بينزل في السوق بعد موافقة الإدارة، وبعدها تنشر على طول.|New account: your first product appears after the souq team approves it; after that you publish straight away.}}</div>
   <div class="intro">
     <div><b>{{١|1}}</b>{{أضف صور منتجك (لين ٦)|Add photos of your product (up to 6)}}</div>
     <div><b>{{٢|2}}</b>{{تكلم أو اكتب الاسم والسعر|Say or type the name and price}}</div>
@@ -153,6 +186,7 @@ SELL_HTML = """<!DOCTYPE html>
       <input type="text" id="shop" maxlength="60" data-ph-ar="مثال: مزرعة الظفرة للتمور" data-ph-en="e.g. Al Dhafra Date Farm">
       <label class="f">{{رقم واتساب للطلبات|WhatsApp number for orders}}</label>
       <input type="tel" id="whatsapp" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="tel">
+      <p class="hint hidden" id="waNote">{{هذا رقم حسابك، والطلبات بتوصلك عليه.|This is your account number; orders come to it.}}</p>
       <label class="check"><input type="checkbox" id="consent">
         <span>{{أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة، وعلى <a href="/policy" target="_blank">الشروط والخصوصية</a>.|I agree my number appears on the product page so visitors can order from me, and to the <a href="/policy" target="_blank">terms &amp; privacy</a>.}}</span></label>
     </div>
@@ -181,7 +215,7 @@ SELL_HTML = """<!DOCTYPE html>
     <h2>{{منتجاتي|My products}}</h2>
     <div id="mine" class="mine"></div>
   </div>
-  <p class="note">{{تُحفظ منتجاتك على هذا الجهاز. لا نأخذ أي عمولة — الطلب يتم بينك وبين الزبون مباشرة.|Your products are linked to this device. No commission — orders go straight between you and the customer.}}</p>
+  <p class="note">{{منتجاتك محفوظة في حسابك. لا نأخذ أي عمولة — الطلب يتم بينك وبين الزبون مباشرة.|Your products are saved in your account. No commission — orders go straight between you and the customer.}}</p>
 </main>
 
 <script>
@@ -334,7 +368,61 @@ async function loadMine() {
     $("mineCard").classList.remove("hidden");
   } catch (e) {}
 }
-loadMine();
+
+// ---- Account: sign in / sign up ----
+let tab = "login";
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("shopWrap").classList.toggle("hidden", t !== "signup"); $("pwRule").classList.toggle("hidden", t !== "signup");
+  $("apass").autocomplete = t === "signup" ? "new-password" : "current-password";
+  $("authGo").textContent = t === "signup" ? T("سوّ حسابي", "Create my account") : T("دخول", "Sign in");
+  $("aerr").textContent = "";
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+$("peek").addEventListener("click", () => { $("apass").type = $("apass").type === "password" ? "text" : "password"; });
+function signedIn(u) {
+  document.body.classList.remove("out");
+  $("auth").classList.add("hidden"); $("whoCard").classList.remove("hidden");
+  $("whoPhone").textContent = u.phone; $("whoShop").textContent = u.shop ? "· " + u.shop : "";
+  $("waitNote").classList.toggle("hidden", !(u.approval && u.status === "pending"));
+  $("whatsapp").value = u.phone; $("whatsapp").readOnly = true; $("waNote").classList.remove("hidden");
+  if (u.shop && !$("shop").value) $("shop").value = u.shop;
+  fetch("/api/auth/link", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({seller_key: key})})
+    .catch(() => {}).finally(loadMine);
+  ready2();
+}
+function signedOut() {
+  document.body.classList.add("out");
+  $("auth").classList.remove("hidden"); $("whoCard").classList.add("hidden"); $("waitNote").classList.add("hidden");
+  $("whatsapp").readOnly = false; $("waNote").classList.add("hidden");
+  if (!$("aphone").value) $("aphone").value = store("souq_phone", "");
+}
+$("authForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("aerr").textContent = ""; $("authGo").disabled = true;
+  const body = {phone: $("aphone").value, password: $("apass").value, shop: $("ashop").value};
+  try {
+    const r = await fetch(tab === "signup" ? "/api/auth/signup" : "/api/auth/login",
+      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = {401: T("الرقم أو كلمة السر غلط.", "Wrong number or password."),
+                 409: T("هذا الرقم عنده حساب، ادخل من «دخول».", "This number already has an account — use Sign in."),
+                 429: T("محاولات كثيرة، انتظر ١٥ دقيقة.", "Too many tries, wait 15 minutes."),
+                 403: T("هذا الرقم ما يقدر يبيع في السوق.", "This number can't sell on the souq.")}[r.status];
+      $("aerr").textContent = m || (String(d.detail || "").includes("8") ? T("كلمة السر لازم ٨ حروف على الأقل.", "Password must be at least 8 characters.")
+                                  : String(d.detail || "").includes("number") ? T("اكتب رقم واتساب صحيح.", "Enter a valid WhatsApp number.") : T("ما نجح، حاول مرة ثانية.", "Didn't work, try again."));
+      return;
+    }
+    save("souq_phone", $("aphone").value); $("apass").value = ""; signedIn(d);
+  } catch (x) { $("aerr").textContent = T("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
+  finally { $("authGo").disabled = false; }
+});
+$("logout").addEventListener("click", async () => {
+  await fetch("/api/auth/logout", {method: "POST"}).catch(() => {}); location.reload();
+});
+setTab("login");
+fetch("/api/auth/me").then(r => r.ok ? r.json() : null).then(u => u ? signedIn(u) : signedOut()).catch(signedOut);
 </script>
 </body>
 </html>

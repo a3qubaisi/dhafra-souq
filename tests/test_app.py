@@ -13,6 +13,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("MEDIA_DIR", str(tmp_path / "media"))
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://souq.example.com")
+    monkeypatch.setenv("ALLOW_DEVICE_KEYS", "1")
     for var in ("OPENAI_API_KEY", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     from app import main
@@ -598,3 +599,74 @@ def test_policy_page(client):
     assert r.status_code == 200 and "الشروط والخصوصية" in r.text and "Terms &amp; privacy" in r.text
     assert "ادفع عند الاستلام" in r.text and "GPS" in r.text and "OpenAI" in r.text
     assert 'href="/policy"' in client.get("/").text and 'href="/policy"' in client.get("/sell").text
+
+
+# --- Seller accounts ----------------------------------------------------------------------
+
+def test_selling_needs_an_account(client, monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://testserver")   # plain http in tests, so the Secure flag is off
+    monkeypatch.delenv("ALLOW_DEVICE_KEYS")
+    assert client.post("/api/listing", data={"seller_key": KEY, "text": "تمر 20 درهم"}).status_code == 401
+    assert client.post("/api/my", json={"seller_key": KEY}).status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    bad = client.post("/api/auth/signup", json={"phone": "0501112233", "password": "short"})
+    assert bad.status_code == 400
+    r = client.post("/api/auth/signup", json={"phone": "050 111 2233", "password": "palm-trees-88", "shop": "مزرعة الوالد"})
+    assert r.status_code == 200 and r.json()["phone"] == "+971501112233"
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie
+    assert client.post("/api/auth/signup", json={"phone": "0501112233", "password": "another-pass-1"}).status_code == 409
+    r = client.post("/api/listing", data={"text": "رطب خلاص 45 درهم"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    # the order number is always the account's own number, whatever the form says
+    pub = client.post(f"/api/listing/{d['id']}/publish", json=publish_body(whatsapp="0559999999", seller_key=None))
+    assert pub.status_code == 200
+    from app import db
+    assert db.get(d["id"])["contact"] == "+971501112233"
+    assert [p["id"] for p in client.post("/api/my", json={}).json()] == [d["id"]]
+    client.post("/api/auth/logout")
+    assert client.post("/api/my", json={}).status_code == 401
+
+
+def test_sign_in_on_another_device_and_lockout(client, monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://testserver")   # plain http in tests, so the Secure flag is off
+    monkeypatch.delenv("ALLOW_DEVICE_KEYS")
+    from fastapi.testclient import TestClient
+    from app import main
+    client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    d = client.post("/api/listing", data={"text": "سدو 300 درهم"}).json()
+    client.post(f"/api/listing/{d['id']}/publish", json=publish_body(seller_key=None))
+    other = TestClient(main.app)                                  # a second phone
+    assert other.post("/api/auth/login", json={"phone": "0501112233", "password": "nope-nope"}).status_code == 401
+    assert other.post("/api/auth/login", json={"phone": "+971501112233", "password": "palm-trees-88"}).status_code == 200
+    assert [p["id"] for p in other.post("/api/my", json={}).json()] == [d["id"]]
+    third = TestClient(main.app)
+    codes = [third.post("/api/auth/login", json={"phone": "0501112233", "password": f"wrong-{i}-xx"}).status_code
+             for i in range(6)]
+    assert codes[:4] == [401] * 4 and codes[4] == 429 and codes[5] == 429
+    # even the right password waits while locked
+    assert third.post("/api/auth/login", json={"phone": "0501112233", "password": "palm-trees-88"}).status_code == 429
+
+
+def test_old_phone_products_join_the_account_and_admin_reset(client, monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://testserver")   # plain http in tests, so the Secure flag is off
+    d = client.post("/api/listing", data={"seller_key": KEY, "text": "عسل 90 درهم"}).json()   # made before accounts
+    client.post(f"/api/listing/{d['id']}/publish", json=publish_body())
+    monkeypatch.delenv("ALLOW_DEVICE_KEYS")
+    client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    assert client.post("/api/auth/link", json={"seller_key": KEY}).json()["moved"] == 1
+    assert [p["id"] for p in client.post("/api/my", json={}).json()] == [d["id"]]
+    monkeypatch.setenv("ADMIN_KEY", "k")
+    temp = client.post("/api/admin/reset", json={"contact": "+971501112233"}, headers={"X-Admin-Key": "k"}).json()["password"]
+    assert client.post("/api/my", json={}).status_code == 401               # old sessions end
+    assert client.post("/api/auth/login", json={"phone": "0501112233", "password": temp}).status_code == 200
+    r = client.post("/api/auth/password", json={"old": temp, "new": "new-strong-pass"})
+    assert r.status_code == 200
+    page = client.get("/sell").text
+    assert 'id="authForm"' in page and 'autocomplete="current-password"' in page and 'class="out"' in page
+
+
+def test_session_cookie_is_secure_on_https(client):
+    r = client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    assert "secure" in r.headers["set-cookie"].lower()

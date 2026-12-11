@@ -331,6 +331,24 @@ def normalize_phone(raw: str) -> str | None:
     return f"+{digits}" if 9 <= len(digits) <= 15 else None
 
 
+SESSION_COOKIE = "souq_session"
+
+
+def signed_in(request: Request):
+    """Phone number of the signed-in seller, or None."""
+    return db.session_contact(request.cookies.get(SESSION_COOKIE, ""))
+
+
+def seller(request: Request, seller_key=None) -> str:
+    """Who is selling: the signed-in account. Old device keys work only when ALLOW_DEVICE_KEYS=1."""
+    contact = signed_in(request)
+    if contact:
+        return db.account_producer(contact)
+    if os.getenv("ALLOW_DEVICE_KEYS") == "1" and seller_key:
+        return check_key(seller_key)
+    raise HTTPException(status_code=401, detail="Please sign in to sell")
+
+
 def check_key(seller_key) -> str:
     key = str(seller_key or "")
     if not 8 <= len(key) <= 64:
@@ -354,14 +372,14 @@ def sell_page():
 @app.post("/api/listing")
 async def api_listing(
     request: Request,
-    seller_key: str = Form(...),
+    seller_key: str = Form(""),
     text: str = Form(""),
     photo: UploadFile | None = File(None),
     photos: list[UploadFile] | None = File(None),
     audio: UploadFile | None = File(None),
 ):
     LIMIT_LISTING.check(client_ip(request))
-    producer = check_key(seller_key)
+    producer = seller(request, seller_key)
     uploads = ([photo] if photo is not None else []) + list(photos or [])
     if len(uploads) > MAX_PHOTOS:
         raise HTTPException(status_code=400, detail=f"Up to {MAX_PHOTOS} photos")
@@ -405,10 +423,11 @@ async def api_listing(
 @app.post("/api/listing/{product_id}/publish")
 async def api_publish(product_id: int, request: Request):
     body = await request.json()
-    producer = check_key(body.get("seller_key"))
+    producer = seller(request, body.get("seller_key"))
     if body.get("consent") is not True:
         raise HTTPException(status_code=400, detail="Please agree to show your number")
-    contact = normalize_phone(str(body.get("whatsapp", "")))
+    account_phone = signed_in(request)
+    contact = account_phone or normalize_phone(str(body.get("whatsapp", "")))   # account sellers use their own number
     if contact is None:
         raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
     fields = {}
@@ -449,15 +468,114 @@ async def api_publish(product_id: int, request: Request):
             "status": status}
 
 
+LIMIT_LOGIN = Limiter(20, 600)        # sign-in and sign-up tries per visitor
+
+
+def set_session(response: Response, request: Request, contact: str) -> None:
+    response.set_cookie(SESSION_COOKIE, db.new_session(contact), max_age=db.SESSION_DAYS * 86400, httponly=True,
+                        samesite="lax", secure=request.url.scheme == "https" or base_url().startswith("https"), path="/")
+
+
+def check_password_rules(password: str) -> str:
+    password = str(password or "")
+    if not 8 <= len(password) <= 128:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    return password
+
+
+def me(contact: str) -> dict:
+    a = db.account(contact)
+    return {"phone": contact, "shop": a["shop"] if a else None, "status": db.seller_status(contact) or "pending",
+            "approval": approval_on()}
+
+
+@app.post("/api/auth/signup")
+async def signup(request: Request):
+    LIMIT_LOGIN.check(client_ip(request))
+    body = await request.json()
+    contact = normalize_phone(str(body.get("phone", "")))
+    if contact is None:
+        raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    password = check_password_rules(body.get("password"))
+    shop = " ".join(str(body.get("shop") or "").split())[:60]
+    if db.seller_status(contact) == "blocked":
+        raise HTTPException(status_code=403, detail="This seller can't publish on the souq")
+    if not db.create_account(contact, password, shop):
+        raise HTTPException(status_code=409, detail="This number already has an account — sign in")
+    db.note_seller(contact, shop)
+    response = Response(content=__import__("json").dumps(me(contact)), media_type="application/json")
+    set_session(response, request, contact)
+    return response
+
+
+@app.post("/api/auth/login")
+async def login(request: Request):
+    LIMIT_LOGIN.check(client_ip(request))
+    body = await request.json()
+    contact = normalize_phone(str(body.get("phone", "")))
+    result = db.check_password(contact, str(body.get("password") or "")) if contact else "wrong"
+    if result == "locked":
+        raise HTTPException(status_code=429, detail="Too many wrong tries — wait 15 minutes")
+    if result != "ok":
+        raise HTTPException(status_code=401, detail="Wrong number or password")
+    response = Response(content=__import__("json").dumps(me(contact)), media_type="application/json")
+    set_session(response, request, contact)
+    return response
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request):
+    db.end_session(request.cookies.get(SESSION_COOKIE, ""))
+    response = Response(content='{"ok": true}', media_type="application/json")
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    contact = signed_in(request)
+    if not contact:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    return me(contact)
+
+
+@app.post("/api/auth/password")
+async def change_password(request: Request):
+    contact = signed_in(request)
+    if not contact:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    body = await request.json()
+    if db.check_password(contact, str(body.get("old") or "")) != "ok":
+        raise HTTPException(status_code=401, detail="Wrong password")
+    db.set_password(contact, check_password_rules(body.get("new")))
+    response = Response(content=__import__("json").dumps(me(contact)), media_type="application/json")
+    set_session(response, request, contact)
+    return response
+
+
+@app.post("/api/auth/link")
+async def link_device(request: Request):
+    """Bring products made on this phone before signing up into the account."""
+    contact = signed_in(request)
+    if not contact:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    key = (await request.json()).get("seller_key")
+    try:
+        device = check_key(key)
+    except HTTPException:
+        return {"moved": 0}
+    return {"moved": db.adopt_device_products(device, contact)}
+
+
 @app.post("/api/my")
 async def api_my(request: Request):
-    producer = check_key((await request.json()).get("seller_key"))
+    producer = seller(request, (await request.json()).get("seller_key"))
     return [public_fields(p) for p in db.producer_products(producer, waiting=True)]
 
 
 @app.post("/api/listing/{product_id}/hide")
 async def api_hide(product_id: int, request: Request):
-    producer = check_key((await request.json()).get("seller_key"))
+    producer = seller(request, (await request.json()).get("seller_key"))
     if not db.set_status(product_id, "hidden", producer=producer):
         raise HTTPException(status_code=404, detail="Listing not found")
     return {"ok": True}
@@ -525,7 +643,7 @@ def api_price_hint(category: str, exclude: int | None = None):
 @app.post("/api/listing/{product_id}/rewrite")
 async def api_rewrite(product_id: int, request: Request):
     body = await request.json()
-    producer = check_key(body.get("seller_key"))
+    producer = seller(request, body.get("seller_key"))
     p = db.get(product_id)
     if p is None or p["producer"] != producer:
         raise HTTPException(status_code=404, detail="Listing not found")
@@ -700,6 +818,19 @@ async def admin_seller(request: Request):
     if not action or not contact:
         raise HTTPException(status_code=400, detail="Unknown action")
     return {"ok": True, "changed": db.decide_seller(contact, action)}
+
+
+@app.post("/api/admin/reset")
+async def admin_reset(request: Request):
+    """Seller forgot the password: the admin makes a temporary one and tells them on WhatsApp."""
+    require_admin(request)
+    contact = str((await request.json()).get("contact") or "")
+    if db.account(contact) is None:
+        raise HTTPException(status_code=404, detail="No account for this number")
+    import secrets
+    temp = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+    db.set_password(contact, temp)
+    return {"password": temp}
 
 
 @app.post("/api/admin/product")

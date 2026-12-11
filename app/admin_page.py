@@ -125,6 +125,11 @@ PAGE = """<!DOCTYPE html>
       if (s.status === 'blocked') b.append(btn('soft', '↩️ فك الحظر', '↩️ Unblock', function () { act('/api/admin/seller', {contact: s.contact, action: 'unblock'}); }));
       else b.append(btn('no', '⛔ حظر', '⛔ Block', function () { act('/api/admin/seller', {contact: s.contact, action: 'block'}, T('تحظر هذا الرقم؟ منتجاته بتنشال.', 'Block this number? Their products will be removed.')); }));
       if (s.status === 'pending') b.prepend(btn('ok', '✅ موافقة', '✅ Approve', function () { act('/api/admin/seller', {contact: s.contact, action: 'approve'}); }));
+      if (s.account) b.append(btn('soft', '🔑 كلمة سر جديدة', '🔑 New password', async function () {
+        if (!confirm(T('تسوي كلمة سر مؤقتة لهذا البائع؟ بتطلع لك عشان ترسلها له.', 'Make a temporary password for this seller? You will see it to send to them.'))) return;
+        try { var r = await call('/api/admin/reset', {contact: s.contact});
+          prompt(T('كلمة السر المؤقتة (أرسلها للبائع على الواتساب):', 'Temporary password (send it to the seller on WhatsApp):'), r.password);
+        } catch (e) { alert(e.message); } }));
       row.append(g, b); sel.append(row);
     });
   }

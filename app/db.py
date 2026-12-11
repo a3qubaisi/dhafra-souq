@@ -29,6 +29,20 @@ CREATE TABLE IF NOT EXISTS sellers (
     created_at TEXT NOT NULL,
     decided_at TEXT
 );
+CREATE TABLE IF NOT EXISTS accounts (
+    contact TEXT PRIMARY KEY,
+    pw_hash TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    shop TEXT,
+    created_at TEXT NOT NULL,
+    failed INTEGER NOT NULL DEFAULT 0,
+    locked_until REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    contact TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     product_id INTEGER NOT NULL,
@@ -264,7 +278,8 @@ def decide_seller(contact: str, status: str) -> int:
 
 def sellers(status: str | None = None) -> list:
     query = ("SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='live') live,"
-             " (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='pending') waiting"
+             " (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='pending') waiting,"
+             " (SELECT COUNT(*) FROM accounts a WHERE a.contact=s.contact) account"
              " FROM sellers s")
     args = []
     if status:
@@ -305,3 +320,97 @@ def close_reports(product_id: int, restore: bool) -> None:
         c.execute("UPDATE reports SET open=0 WHERE product_id=?", (product_id,))
         c.execute("UPDATE products SET status=? WHERE id=? AND status IN ('review','live')",
                   ("live" if restore else "hidden", product_id))
+
+
+# ---- Seller accounts: phone number + password, sessions by cookie -----------------------
+
+import hashlib as _hl
+import hmac as _hmac
+import secrets as _secrets
+import time as _time
+
+SESSION_DAYS = 30
+MAX_FAILS = 5
+LOCK_SECONDS = 15 * 60
+
+
+def _hash_pw(password: str, salt: str) -> str:
+    return _hl.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1, dklen=32).hex()
+
+
+def _token_hash(token: str) -> str:
+    return _hl.sha256(token.encode()).hexdigest()
+
+
+def account(contact: str):
+    with connect() as c:
+        return c.execute("SELECT contact, shop, created_at FROM accounts WHERE contact=?", (contact,)).fetchone()
+
+
+def create_account(contact: str, password: str, shop: str = "") -> bool:
+    salt = _secrets.token_hex(16)
+    with connect() as c:
+        return c.execute("INSERT OR IGNORE INTO accounts (contact, pw_hash, salt, shop, created_at) VALUES (?,?,?,?,?)",
+                         (contact, _hash_pw(password, salt), salt, shop or None, now())).rowcount == 1
+
+
+def check_password(contact: str, password: str) -> str:
+    """'ok', 'wrong' or 'locked'. Five wrong tries lock the account for 15 minutes."""
+    with connect() as c:
+        row = c.execute("SELECT * FROM accounts WHERE contact=?", (contact,)).fetchone()
+        if row is None:
+            _hash_pw(password, "00" * 16)          # same work either way, so timing reveals nothing
+            return "wrong"
+        if row["locked_until"] > _time.time():
+            return "locked"
+        if _hmac.compare_digest(_hash_pw(password, row["salt"]), row["pw_hash"]):
+            c.execute("UPDATE accounts SET failed=0, locked_until=0 WHERE contact=?", (contact,))
+            return "ok"
+        failed = row["failed"] + 1
+        lock = _time.time() + LOCK_SECONDS if failed >= MAX_FAILS else 0
+        c.execute("UPDATE accounts SET failed=?, locked_until=? WHERE contact=?",
+                  (0 if lock else failed, lock, contact))
+        return "locked" if lock else "wrong"
+
+
+def set_password(contact: str, password: str) -> bool:
+    salt = _secrets.token_hex(16)
+    with connect() as c:
+        changed = c.execute("UPDATE accounts SET pw_hash=?, salt=?, failed=0, locked_until=0 WHERE contact=?",
+                            (_hash_pw(password, salt), salt, contact)).rowcount == 1
+        c.execute("DELETE FROM sessions WHERE contact=?", (contact,))   # sign out everywhere
+        return changed
+
+
+def new_session(contact: str) -> str:
+    token = _secrets.token_urlsafe(32)
+    with connect() as c:
+        c.execute("DELETE FROM sessions WHERE expires_at < ?", (_time.time(),))
+        c.execute("INSERT INTO sessions (token_hash, contact, expires_at) VALUES (?,?,?)",
+                  (_token_hash(token), contact, _time.time() + SESSION_DAYS * 86400))
+    return token
+
+
+def session_contact(token: str):
+    if not token or len(token) > 100:
+        return None
+    with connect() as c:
+        row = c.execute("SELECT contact FROM sessions WHERE token_hash=? AND expires_at > ?",
+                        (_token_hash(token), _time.time())).fetchone()
+    return row["contact"] if row else None
+
+
+def end_session(token: str) -> None:
+    with connect() as c:
+        c.execute("DELETE FROM sessions WHERE token_hash=?", (_token_hash(token or ""),))
+
+
+def account_producer(contact: str) -> str:
+    return "acct:" + contact
+
+
+def adopt_device_products(device_producer: str, contact: str) -> int:
+    """Products made on this phone before the seller had an account move into the account."""
+    with connect() as c:
+        return c.execute("UPDATE products SET producer=? WHERE producer=? AND status IN ('draft','live','pending','hidden')",
+                         (account_producer(contact), device_producer)).rowcount
