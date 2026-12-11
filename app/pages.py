@@ -243,10 +243,10 @@ STORE_SCRIPT = """<script>
       pre.textContent = en
         ? ["Hello 👋 I'd like to order from Dhafra Souq:", '• ' + box.dataset.nameEn + ' × ' + qty]
             .concat(price == null ? [] : ['• Price: AED ' + n(price) + u + ' — total AED ' + n(price * qty)])
-            .concat([m === 'pickup' ? "• I'll pick it up at your stall" : '• Please deliver to me after the festival', url]).join('\\n')
+            .concat([m === 'pickup' ? "• I'll pick it up from you" : '• Please deliver it to my home', url]).join('\\n')
         : ['السلام عليكم 👋 أبا أطلب من سوق الظفرة:', '• ' + box.dataset.nameAr + ' × ' + qty]
             .concat(price == null ? [] : ['• السعر: ' + n(price) + ' درهم' + u + ' — المجموع ' + n(price * qty) + ' درهم'])
-            .concat([m === 'pickup' ? '• بستلمه من البسطة' : '• أبا توصيل بعد المهرجان', url]).join('\\n');
+            .concat([m === 'pickup' ? '• بستلمه منك' : '• أبا توصيل للبيت', url]).join('\\n');
       btn.href = '/p/' + box.dataset.id + '/order?qty=' + qty + '&mode=' + m + '&lang=' + (en ? 'en' : 'ar');
     }
     box.querySelectorAll('[data-step]').forEach(function (b) {
@@ -288,7 +288,7 @@ def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
            else f'<div class="noimg">{ICONS.get(p["category"], "🛍️")}</div>')
     value = p["price_aed"]
     price = "" if value is None else _price({"price_aed": value, "unit": None})
-    avail = p["avail"] if "avail" in p.keys() and p["avail"] in ("delivery", "both") else "festival"
+    avail = p["avail"] if "avail" in p.keys() and p["avail"] in ("delivery", "both") else "pickup"
     return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}" '
             f'data-avail="{avail}" href="{href}"><span class="pic">{img}</span>{badge}'
             f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i>'
@@ -304,7 +304,7 @@ def _nav(solid: bool = False) -> str:
 def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str | None = None,
             catalog_json: list | None = None) -> str:
     chips = [f'<a class="chip{" on" if not active and not avail else ""}" href="/#shop">{L("الكل", "All")}</a>',
-             f'<a class="chip{" on" if avail else ""}" href="/?avail=delivery#shop">🚚 {L("بعد المهرجان", "After the festival")}</a>']
+             f'<a class="chip{" on" if avail else ""}" href="/?avail=delivery#shop">🚚 {L("توصيل للبيت", "Home delivery")}</a>']
     for key, (en, ar) in CATEGORIES.items():
         on = " on" if key == active else ""
         chips.append(f'<a class="chip{on}" href="/?category={key}#shop">{ICONS[key]} {L(ar, en)}</a>')
@@ -335,12 +335,12 @@ def _product_block(p, slug: str | None = None) -> str:
              'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
              'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
              f'📤 {L("شارك مع أهلك وربعك", "Share with family and friends")}</button>')
-    avail = p["avail"] if "avail" in keys and p["avail"] in ("festival", "delivery", "both") else "festival"
+    avail = p["avail"] if "avail" in keys and p["avail"] in ("pickup", "delivery", "both") else "pickup"
     badges = []
-    if avail in ("festival", "both"):
-        badges.append(f'<span class="pbadge">🏕️ {L("متوفر في المهرجان", "At the festival")}</span>')
+    if avail in ("pickup", "both"):
+        badges.append(f'<span class="pbadge">🏪 {L("استلام من البائع", "Pick up from the seller")}</span>')
     if avail in ("delivery", "both"):
-        badges.append(f'<span class="pbadge del">🚚 {L("توصيل بعد المهرجان", "Delivery after the festival")}</span>')
+        badges.append(f'<span class="pbadge del">🚚 {L("توصيل للبيت", "Home delivery")}</span>')
     tip_ar = p["tip_ar"] if "tip_ar" in keys else None
     tip_en = p["tip_en"] if "tip_en" in keys else None
     tip = f'<p class="tip">💡 {Le(tip_ar, tip_en)}</p>' if (tip_ar or tip_en) else ""
@@ -351,8 +351,8 @@ def _product_block(p, slug: str | None = None) -> str:
     modes = ""
     if avail == "both":
         modes = ('<div class="modes">'
-                 f'<label><input type="radio" name="mode-{p["id"]}" value="pickup" checked> 🏕️ {L("استلام من البسطة", "Pick up at the stall")}</label>'
-                 f'<label><input type="radio" name="mode-{p["id"]}" value="delivery"> 🚚 {L("توصيل بعد المهرجان", "Deliver after the festival")}</label></div>')
+                 f'<label><input type="radio" name="mode-{p["id"]}" value="pickup" checked> 🏪 {L("استلام من البائع", "Pick up from the seller")}</label>'
+                 f'<label><input type="radio" name="mode-{p["id"]}" value="delivery"> 🚚 {L("توصيل للبيت", "Deliver to my home")}</label></div>')
     default_mode = "delivery" if avail == "delivery" else "pickup"
     price = p["price_aed"]
     unit = escape(p["unit"] or "")
@@ -422,7 +422,7 @@ _PRINT_BAR = ('<p class="noprint" style="margin-top:22px;display:flex;gap:10px;j
 
 
 def poster(p, qr_url: str) -> str:
-    """Printable card with a QR code for the seller's festival stall."""
+    """Printable card with a QR code for the seller's shop or stall."""
     return (
         f'{_POSTER_TOP}<title>{escape(p["name_ar"] or p["name_en"] or "")}</title>'
         f'{title_en(p["name_en"] or p["name_ar"] or "")}{LANG_HEAD}'
@@ -437,7 +437,7 @@ def poster(p, qr_url: str) -> str:
 
 
 def market_poster() -> str:
-    """One printable poster for festival entrances, majlis and shops: shop QR + sell QR."""
+    """One printable poster for entrances, majlis and shops: shop QR + sell QR."""
     return (
         f'{_POSTER_TOP}<title>سوق الظفرة</title>{title_en("Dhafra Souq")}{LANG_HEAD}'
         "<style>body{font-family:system-ui,Tahoma,sans-serif;text-align:center;padding:24px;color:#2b211b;"
@@ -465,14 +465,14 @@ def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: st
                  f"• {p['name_en'] or p['name_ar']} × {qty}"]
         if price is not None:
             lines.append(f"• Price: AED {num(price)}{unit} — total AED {num(price * qty)}")
-        lines.append("• I'll pick it up at your stall" if mode == "pickup" else "• Please deliver to me after the festival")
+        lines.append("• I'll pick it up from you" if mode == "pickup" else "• Please deliver it to my home")
         lines.append(page_url)
     else:
         lines = ["السلام عليكم 👋 أبا أطلب من سوق الظفرة:",
                  f"• {p['name_ar'] or p['name_en']} × {qty}"]
         if price is not None:
             lines.append(f"• السعر: {num(price)} درهم{unit} — المجموع {num(price * qty)} درهم")
-        lines.append("• بستلمه من البسطة" if mode == "pickup" else "• أبا توصيل بعد المهرجان")
+        lines.append("• بستلمه منك" if mode == "pickup" else "• أبا توصيل للبيت")
         lines.append(page_url)
     return "\n".join(lines)
 

@@ -359,7 +359,7 @@ def test_store_tile_opens_seller_profile_with_product(client):
     assert client.get(f"/s/{slug}").status_code == 404
 
 
-# --- Rafeej assistant, richer product cards, seller helpers, after the festival ---------------
+# --- Rafeej assistant, richer product cards, seller helpers, pickup or home delivery ---------
 
 def _seed(client, key, text, **body):
     d = client.post("/api/listing", data={"seller_key": key, "text": text}).json()
@@ -373,7 +373,7 @@ def _souq(client):
     ids["dates"] = _seed(client, "seller-aaaa-1111", "تمر 45 درهم", name_ar="رطب خلاص", name_en="Khalas dates",
                          price_aed=45, category="dates", delivery=True, story="مزرعتنا في ليوا من أيام الوالد")
     ids["honey"] = _seed(client, "seller-bbbb-2222", "عسل 250", name_ar="عسل سدر", name_en="Sidr honey",
-                         price_aed=250, category="honey", at_festival=False, delivery=True)
+                         price_aed=250, category="honey", pickup=False, delivery=True)
     ids["oud"] = _seed(client, "seller-cccc-3333", "دهن عود 400", name_ar="دهن عود", name_en="Oud oil",
                        price_aed=400, category="perfume")
     ids["sadu"] = _seed(client, "seller-dddd-4444", "سدو 120", name_ar="سدو يدوي", name_en="Handmade Sadu",
@@ -397,7 +397,7 @@ def test_rafeej_answers_from_catalog_only(client):
     ids = _souq(client)
     honey = client.post("/api/ask", data={"q": "وين ألقى عسل سدر؟"}).json()
     assert [p["id"] for p in honey["products"]][0] == ids["honey"]
-    deliv = client.post("/api/ask", data={"q": "شو يوصل بعد المهرجان؟"}).json()
+    deliv = client.post("/api/ask", data={"q": "شو فيه توصيل للبيت؟"}).json()
     assert {p["id"] for p in deliv["products"]} == {ids["dates"], ids["honey"]}
     cheap = client.post("/api/ask", data={"q": "شي تحت 130 درهم", "lang": "ar"}).json()
     assert all(p["price_aed"] <= 130 for p in cheap["products"])
@@ -408,28 +408,28 @@ def test_product_card_story_tip_order_message(client):
     ids = _souq(client)
     page = client.get(f"/p/{ids['dates']}").text
     assert "مزرعتنا في ليوا" in page and "قصة البائع" in page and "💡" in page
-    assert 'class="modes"' in page and "توصيل بعد المهرجان" in page and 'class="orderbox"' in page
+    assert 'class="modes"' in page and "توصيل للبيت" in page and 'class="orderbox"' in page
     r = client.get(f"/p/{ids['dates']}/order?qty=3&mode=delivery&lang=ar", follow_redirects=False)
     from urllib.parse import unquote
     msg = unquote(r.headers["location"])
-    assert "971501112233" in msg and "رطب خلاص × 3" in msg and "المجموع 135 درهم" in msg and "توصيل" in msg
+    assert "971501112233" in msg and "رطب خلاص × 3" in msg and "المجموع 135 درهم" in msg and "أبا توصيل للبيت" in msg
     en = unquote(client.get(f"/p/{ids['oud']}/order?qty=2&lang=en", follow_redirects=False).headers["location"])
-    assert "Oud oil × 2" in en and "total AED 800" in en and "pick it up" in en
+    assert "Oud oil × 2" in en and "total AED 800" in en and "pick it up from you" in en
     big = unquote(client.get(f"/p/{ids['oud']}/order?qty=500", follow_redirects=False).headers["location"])
     assert "× 99" in big
 
 
-def test_after_festival_filter_badges_and_publish_rules(client):
+def test_home_delivery_filter_badges_and_publish_rules(client):
     ids = _souq(client)
     home = client.get("/").text
-    assert 'class="ask-hero' in home and 'id="souq-data"' in home and "بعد المهرجان" in home
+    assert 'class="ask-hero' in home and 'id="souq-data"' in home and "توصيل للبيت" in home and "مهرجان" not in home
     assert home.count('class="tbadge del"') == 2
     only = client.get("/?avail=delivery").text
     assert only.count('class="tile ') == 2
     honey_page = client.get(f"/p/{ids['honey']}").text
-    assert "متوفر في المهرجان" not in honey_page and 'class="modes"' not in honey_page
+    assert "استلام من البائع" not in honey_page and 'class="modes"' not in honey_page
     d = client.post("/api/listing", data={"seller_key": KEY, "text": "x 10"}).json()
-    bad = client.post(f"/api/listing/{d['id']}/publish", json=publish_body(at_festival=False, delivery=False))
+    bad = client.post(f"/api/listing/{d['id']}/publish", json=publish_body(pickup=False, delivery=False))
     assert bad.status_code == 400
 
 
@@ -446,3 +446,11 @@ def test_price_hint_and_rewrite(client):
     assert r == {"description_ar": "عسل طبيعي.", "description_en": "Pure honey."}
     assert client.post(f"/api/listing/{d['id']}/rewrite", json={**body, "seller_key": "other-seller-99"}).status_code == 404
     assert client.post(f"/api/listing/{d['id']}/rewrite", json={**body, "style": "poem"}).status_code == 400
+
+
+def test_no_festival_wording_anywhere(client):
+    ids = _souq(client)
+    pages = ["/", "/?avail=delivery", "/sell", f"/p/{ids['dates']}", f"/p/{ids['honey']}", "/poster"]
+    for u in pages:
+        text = client.get(u).text
+        assert "مهرجان" not in text and "festival" not in text.lower().replace('"festival"', ""), u

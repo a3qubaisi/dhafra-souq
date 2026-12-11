@@ -62,7 +62,7 @@ CAT_TIPS = {   # safe, general fallbacks when the AI is not available
 }
 
 GIFT_WORDS = ["هدية", "هدايا", "بوكس", "صندوق", "gift", "box", "present", "hamper"]
-DELIVERY_WORDS = ["توصيل", "شحن", "بعد المهرجان", "البيت", "deliver", "shipping", "ship", "after the festival", "home"]
+DELIVERY_WORDS = ["توصيل", "شحن", "للبيت", "البيت", "deliver", "shipping", "ship", "home"]
 
 
 def _client():
@@ -290,7 +290,7 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
         return {"answer": "ما لقيت شي يطابق طلبك. جرّب كلمة ثانية أو تصفّح الأقسام." if ar else
                 "I couldn't find a match. Try another word or browse the categories.",
                 "product_ids": [], "bundle_ids": []}
-    extra = (" وكلها توصلك بعد المهرجان." if ar else " All can be delivered after the festival.") if delivery else ""
+    extra = (" وكلها فيها توصيل للبيت." if ar else " All offer home delivery.") if delivery else ""
     msg = (f"لقيت لك {len(picks)} منتجات تناسب طلبك.{extra}" if ar else f"I found {len(picks)} products for you.{extra}")
     return {"answer": msg, "product_ids": [p["id"] for p in picks], "bundle_ids": []}
 

@@ -161,7 +161,7 @@ def publish(product_id: int, producer: str, fields: dict, contact: str, shop: st
 
 
 EXTRAS = ("story", "tip_ar", "tip_en", "avail")
-AVAIL = ("festival", "delivery", "both")
+AVAIL = ("pickup", "delivery", "both")
 
 
 def set_extras(product_id: int, values: dict) -> None:
@@ -176,7 +176,7 @@ def set_extras(product_id: int, values: dict) -> None:
 
 def avail_of(p) -> str:
     value = p["avail"] if "avail" in p.keys() else None
-    return value if value in AVAIL else "festival"
+    return value if value in AVAIL else "pickup"   # older rows said "festival"
 
 
 def price_hint(category: str, exclude_id: int | None = None) -> dict:

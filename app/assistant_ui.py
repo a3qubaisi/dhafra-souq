@@ -53,7 +53,7 @@ STYLE = """
                display:flex; justify-content:space-between; }
   .thinking { color:var(--muted); font-size:14px; }
   @media (min-width:900px) { .sheet { inset:auto auto 24px 24px; width:430px; border-radius:22px; max-height:78vh; }
-                              html[dir=rtl] .sheet { inset:auto 24px 24px auto; } .sheet-bg { background:transparent; } }
+                              html[dir=rtl] .sheet { inset:auto 24px 24px auto; } .sheet-bg.open { display:none; } }
 </style>
 """
 
@@ -62,7 +62,7 @@ def hero_box() -> str:
     """The assistant shown right on the home page, so visitors and judges meet the AI at once."""
     chips = [("🎁 بوكس هدية بـ 300 درهم", "🎁 Gift box for AED 300", "أبا بوكس هدية بـ 300 درهم", "A gift box for 300 AED"),
              ("🍯 وين ألقى عسل سدر؟", "🍯 Where's Sidr honey?", "وين ألقى عسل سدر؟", "Where can I find Sidr honey?"),
-             ("🚚 شو يوصل بعد المهرجان؟", "🚚 What delivers after?", "شو المنتجات اللي توصل بعد المهرجان؟", "Which products deliver after the festival?")]
+             ("🚚 شو فيه توصيل للبيت؟", "🚚 Home delivery?", "شو المنتجات اللي فيها توصيل للبيت؟", "Which products offer home delivery?")]
     buttons = "".join(
         f'<button type="button" data-q-ar="{qa}" data-q-en="{qe}">{L(a, e)}</button>' for a, e, qa, qe in chips)
     return (
@@ -70,8 +70,8 @@ def hero_box() -> str:
         f'<h3>✨ {L("اسأل رفيج — مساعد السوق الذكي", "Ask Rafeej — the souq&#39;s AI assistant")}</h3>'
         f'<p class="sub">{L("اكتب أو تكلم باللهجة: هدية، سعر، منتج، أو مزرعة. يجاوب من منتجات السوق الحقيقية.", "Type or speak: a gift, a price, a product or a farm. It answers from the real products in the souq.")}</p>'
         '<form class="ask-row" data-ask-form>'
-        '<input name="q" autocomplete="off" data-ph-ar="اكتب سؤالك هنا" '
-        'data-ph-en="Type your question">'
+        '<input name="q" autocomplete="off" data-ph-ar="اسأل هنا…" '
+        'data-ph-en="Ask here…">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form>'
         f'<div class="ask-chips">{buttons}</div></div>')
@@ -167,7 +167,7 @@ SCRIPT = r"""<script>
     var picks = pool.slice(0, 5);
     if (!picks.length) return {answer: ar ? 'ما لقيت شي يطابق طلبك. جرّب كلمة ثانية.' : "I couldn't find a match. Try another word.", products: [], bundle: null};
     return {answer: (ar ? 'لقيت لك ' + picks.length + ' منتجات تناسب طلبك.' : 'I found ' + picks.length + ' products for you.')
-              + (delivery ? (ar ? ' وكلها توصلك بعد المهرجان.' : ' All can be delivered after the festival.') : ''),
+              + (delivery ? (ar ? ' وكلها فيها توصيل للبيت.' : ' All offer home delivery.') : ''),
             products: picks, bundle: null};
   }
 

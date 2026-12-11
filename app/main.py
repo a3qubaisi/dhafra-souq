@@ -1,8 +1,8 @@
-"""Dhafra Souq: turn festival visitors into lasting customers for Al Dhafra sellers.
+"""Dhafra Souq: helps Al Dhafra farms and family businesses sell online.
 
 Seller flow on WhatsApp: send a photo + voice note or message -> AI writes a bilingual
 listing -> seller replies YES -> live product page + QR code poster. Visitors scan the QR
-at the festival (or browse later) and order straight from the seller on WhatsApp.
+and order straight from the seller on WhatsApp.
 """
 import io
 import logging
@@ -29,11 +29,11 @@ MAX_PHOTOS = 6
 MAX_AUDIO = 10 * 1024 * 1024
 
 HELP_TEXT = (
-    "Dhafra Souq 🌴 sell to visitors, during the festival and after.\n"
+    "Dhafra Souq 🌴 sell your products to customers across the UAE.\n"
     "1) Send a photo of your product with a voice note or message (name, price, details).\n"
     "2) Check the listing and reply YES to publish.\n"
     "MY = your products and visits · REMOVE 3 = hide product 3 · CANCEL = drop the draft\n\n"
-    "سوق الظفرة 🌴 بِع لزوار الظفرة في المهرجان وبعده.\n"
+    "سوق الظفرة 🌴 اعرض منتجاتك لزبائن من كل الإمارات.\n"
     "١) أرسل صورة منتجك مع رسالة صوتية أو نص (الاسم، السعر، التفاصيل).\n"
     "٢) راجع الإعلان وأرسل نعم للنشر.\n"
     "منتجاتي = منتجاتك وزياراتها · حذف 3 = إخفاء المنتج 3 · إلغاء = حذف المسودة"
@@ -318,10 +318,11 @@ async def api_publish(product_id: int, request: Request):
     fields["name_en"] = fields["name_en"] or fields["name_ar"]
     category = body.get("category")
     fields["category"] = category if category in ai.CATEGORIES else "other"
-    at_festival, delivers = body.get("at_festival", True) is not False, body.get("delivery") is True
-    if not (at_festival or delivers):
-        raise HTTPException(status_code=400, detail="Choose at the festival, delivery, or both")
-    avail = "both" if at_festival and delivers else ("delivery" if delivers else "festival")
+    pickup = body.get("pickup", body.get("at_festival", True)) is not False
+    delivers = body.get("delivery") is True
+    if not (pickup or delivers):
+        raise HTTPException(status_code=400, detail="Choose pickup, home delivery, or both")
+    avail = "both" if pickup and delivers else ("delivery" if delivers else "pickup")
     story = " ".join(str(body.get("story") or "").split())[:400]
     price = body.get("price_aed")
     try:

@@ -144,8 +144,8 @@ SELL_HTML = """<!DOCTYPE html>
     </div>
     <div class="card">
       <h2>{{متى يقدر الزبون يطلب؟|When can customers order?}}</h2>
-      <label class="check"><input type="checkbox" id="at_festival" checked><span>🏕️ {{متوفر في بسطتي وقت المهرجان|Available at my stall during the festival}}</span></label>
-      <label class="check"><input type="checkbox" id="delivery"><span>🚚 {{أوصّله بعد المهرجان (طلب على الواتساب)|I deliver after the festival (order on WhatsApp)}}</span></label>
+      <label class="check"><input type="checkbox" id="pickup" checked><span>🏪 {{الزبون يستلم مني (من محلي أو مزرعتي)|Customers pick up from me (my shop or farm)}}</span></label>
+      <label class="check"><input type="checkbox" id="delivery"><span>🚚 {{أوصّله للبيت (الطلب على الواتساب)|I deliver to homes (order on WhatsApp)}}</span></label>
       <label class="f">🏡 {{قصتك (اختياري): عن مزرعتك أو أسرتك، بكلامك|Your story (optional): about your farm or family, in your words}}</label>
       <textarea id="story" maxlength="400" data-ph-ar="مثال: مزرعتنا في ليوا من أيام الوالد، ونقطف الرطب بأيدينا كل صبح" data-ph-en="e.g. Our farm in Liwa has been in the family for generations; we pick the dates by hand"></textarea>
     </div>
@@ -168,7 +168,7 @@ SELL_HTML = """<!DOCTYPE html>
       <img class="qr" id="qr" alt="QR">
       <div class="links">
         <a id="pageLink" target="_blank"></a>
-        <a id="posterLink" target="_blank">🖨️ {{اطبع ملصق QR لمحلك|Print the QR poster for your stall}}</a>
+        <a id="posterLink" target="_blank">🖨️ {{اطبع ملصق QR لمحلك|Print the QR poster for your shop}}</a>
       </div>
       <button class="ghost" id="share">📤 {{شارك|Share}}</button>
     </div>
@@ -291,7 +291,7 @@ $("back").addEventListener("click", () => { $("step2").classList.add("hidden"); 
 $("publish").addEventListener("click", async () => {
   $("publish").disabled = true;
   const body = {seller_key: key, whatsapp: $("whatsapp").value, consent: $("consent").checked, shop: $("shop").value,
-                at_festival: $("at_festival").checked, delivery: $("delivery").checked, story: $("story").value};
+                pickup: $("pickup").checked, delivery: $("delivery").checked, story: $("story").value};
   for (const f of FIELDS) body[f] = $(f).value;
   body.price_aed = body.price_aed === "" ? null : Number(body.price_aed);
   try {
