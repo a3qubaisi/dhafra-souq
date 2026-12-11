@@ -70,8 +70,8 @@ def hero_box() -> str:
         f'<h3>✨ {L("اسأل رفيج — مساعد السوق الذكي", "Ask Rafeej — the souq&#39;s AI assistant")}</h3>'
         f'<p class="sub">{L("اكتب أو تكلم باللهجة: هدية، سعر، منتج، أو مزرعة. يجاوب من منتجات السوق الحقيقية.", "Type or speak: a gift, a price, a product or a farm. It answers from the real products in the souq.")}</p>'
         '<form class="ask-row" data-ask-form>'
-        '<input name="q" autocomplete="off" data-ph-ar="هدية بـ 200 درهم؟" '
-        'data-ph-en="A gift for 200 AED?">'
+        '<input name="q" autocomplete="off" data-ph-ar="اكتب سؤالك هنا" '
+        'data-ph-en="Type your question">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form>'
         f'<div class="ask-chips">{buttons}</div></div>')
