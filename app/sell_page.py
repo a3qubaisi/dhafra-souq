@@ -31,7 +31,14 @@ SELL_HTML = """<!DOCTYPE html>
          border-radius:12px; background:#fffaf2; color:var(--date); font-size:17px; padding:16px; cursor:pointer;
          font-family:inherit; }
   .big.on { border-style:solid; background:#fdecea; border-color:#c0392b; color:#c0392b; }
-  #preview { width:100%; max-height:260px; object-fit:cover; border-radius:10px; margin-top:10px; display:none; }
+  #previews { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
+  #previews div { position:relative; }
+  #previews img { width:100%; height:96px; object-fit:cover; border-radius:8px; display:block; }
+  #previews button { position:absolute; top:4px; left:4px; border:0; border-radius:50%; width:26px; height:26px;
+                     background:rgba(0,0,0,.6); color:#fff; font-size:15px; line-height:26px; padding:0; cursor:pointer; }
+  #previews .main-tag { position:absolute; bottom:4px; right:4px; background:var(--palm); color:#fff; font-size:11px;
+                        padding:1px 6px; border-radius:6px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
   audio { width:100%; margin-top:10px; display:none; }
   label.f { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
   input[type=text], input[type=tel], input[type=number], textarea, select {
@@ -65,10 +72,15 @@ SELL_HTML = """<!DOCTYPE html>
 <main>
   <section id="step1">
     <div class="card">
-      <h2>١. صورة المنتج <span class="en">Product photo</span></h2>
-      <label class="big" for="photo">📷 التقط صورة · Take a photo</label>
-      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
-      <img id="preview" alt="">
+      <h2>١. صور المنتج <span class="en">Product photos (up to 6)</span></h2>
+      <div class="row">
+        <div><label class="big" for="camera">📷 صوّر · Camera</label></div>
+        <div><label class="big" for="gallery">🖼️ من الألبوم · Gallery</label></div>
+      </div>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="gallery" type="file" accept="image/*" multiple hidden>
+      <div id="previews"></div>
+      <p class="hint" id="photoHint">تقدر تضيف لين ٦ صور · You can add up to 6 photos</p>
     </div>
     <div class="card">
       <h2>٢. تكلم عن منتجك <span class="en">Describe it by voice</span></h2>
@@ -134,21 +146,42 @@ function store(k, f) { try { return JSON.parse(localStorage.getItem(k)) ?? f; } 
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 let key = store("souq_key", null);
 if (!key) { key = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); save("souq_key", key); }
-let photo = null, audio = null, audioType = "", draftId = null, recorder = null, chunks = [], lastUrl = "";
+let photos = [], audio = null, audioType = "", draftId = null, recorder = null, chunks = [], lastUrl = "";
 
 for (const [k, label] of Object.entries(CATS)) { const o = document.createElement("option"); o.value = k; o.textContent = label; $("category").append(o); }
 $("whatsapp").value = store("souq_phone", "");
 
-function ready1() { $("make").disabled = !(photo || audio || $("text").value.trim()); }
+function ready1() { $("make").disabled = !(photos.length || audio || $("text").value.trim()); }
 function ready2() { $("publish").disabled = !($("consent").checked && $("whatsapp").value.replace(/\\D/g, "").length >= 9 && ($("name_ar").value.trim() || $("name_en").value.trim())); }
 ["whatsapp","name_ar","name_en"].forEach(id => $(id).addEventListener("input", ready2));
 $("consent").addEventListener("change", ready2);
 $("text").addEventListener("input", ready1);
 
-$("photo").addEventListener("change", async e => {
-  const f = e.target.files[0]; if (!f) return;
-  photo = await shrink(f); $("preview").src = URL.createObjectURL(photo); $("preview").style.display = "block"; ready1();
-});
+const MAX_PHOTOS = 6;
+async function addPhotos(e) {
+  const files = [...e.target.files]; e.target.value = "";
+  for (const f of files) {
+    if (photos.length >= MAX_PHOTOS) { alert("الحد ٦ صور · Up to 6 photos"); break; }
+    if (!f.type.startsWith("image")) continue;
+    photos.push(await shrink(f));
+  }
+  drawPhotos(); ready1();
+}
+function drawPhotos() {
+  const box = $("previews"); box.innerHTML = "";
+  photos.forEach((b, i) => {
+    const d = document.createElement("div"), img = document.createElement("img"), x = document.createElement("button");
+    img.src = URL.createObjectURL(b); img.alt = "";
+    x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove photo");
+    x.onclick = () => { photos.splice(i, 1); drawPhotos(); ready1(); };
+    d.append(img, x);
+    if (i === 0) { const t = document.createElement("span"); t.className = "main-tag"; t.textContent = "الرئيسية · Main"; d.append(t); }
+    box.append(d);
+  });
+  $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} صور · photos` : "تقدر تضيف لين ٦ صور · You can add up to 6 photos";
+}
+$("camera").addEventListener("change", addPhotos);
+$("gallery").addEventListener("change", addPhotos);
 function shrink(file) {
   return new Promise(res => { const img = new Image();
     img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height));
@@ -172,7 +205,7 @@ $("rec").addEventListener("click", async () => {
 $("make").addEventListener("click", async () => {
   $("make").disabled = true; $("make").innerHTML = '<span class="spin">⏳</span> الذكاء الاصطناعي يكتب… · AI is writing…';
   const fd = new FormData(); fd.append("seller_key", key); fd.append("text", $("text").value.trim());
-  if (photo) fd.append("photo", photo, "photo.jpg");
+  photos.forEach((b, i) => fd.append("photos", b, `photo${i + 1}.jpg`));
   if (audio) fd.append("audio", audio, "voice." + (audioType.includes("mp4") ? "m4a" : "webm"));
   try {
     const r = await fetch("/api/listing", {method: "POST", body: fd}); if (!r.ok) throw 0;

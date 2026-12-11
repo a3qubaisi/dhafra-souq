@@ -25,6 +25,7 @@ pwa.register(app, name="Dhafra Souq · سوق الظفرة", short="Dhafra Souq"
              color="#7a3e1d", background="#f6eddc", start_url="/", shell=["/", "/sell"])
 
 MAX_PHOTO = 10 * 1024 * 1024
+MAX_PHOTOS = 6
 MAX_AUDIO = 10 * 1024 * 1024
 
 HELP_TEXT = (
@@ -241,7 +242,9 @@ def check_key(seller_key) -> str:
 
 
 def public_fields(p) -> dict:
-    return {k: p[k] for k in p.keys() if k not in ("producer", "source_text", "contact")}
+    fields = {k: p[k] for k in p.keys() if k not in ("producer", "source_text", "contact")}
+    fields["photos"] = db.photo_list(p)
+    return fields
 
 
 @app.get("/sell", response_class=HTMLResponse)
@@ -254,18 +257,24 @@ async def api_listing(
     seller_key: str = Form(...),
     text: str = Form(""),
     photo: UploadFile | None = File(None),
+    photos: list[UploadFile] | None = File(None),
     audio: UploadFile | None = File(None),
 ):
     producer = check_key(seller_key)
-    image, image_type = None, "image/jpeg"
-    if photo is not None:
-        image = await photo.read(MAX_PHOTO + 1)
-        if len(image) > MAX_PHOTO:
+    uploads = ([photo] if photo is not None else []) + list(photos or [])
+    if len(uploads) > MAX_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Up to {MAX_PHOTOS} photos")
+    images = []
+    for upload in uploads:
+        data = await upload.read(MAX_PHOTO + 1)
+        if len(data) > MAX_PHOTO:
             raise HTTPException(status_code=413, detail="Photo too large")
-        image_type = photo.content_type or "image/jpeg"
-        if not image_type.startswith("image"):
+        kind = upload.content_type or "image/jpeg"
+        if not kind.startswith("image"):
             raise HTTPException(status_code=400, detail="Photo must be an image")
-        image = image or None
+        if data:
+            images.append((data, kind))
+    image, image_type = images[0] if images else (None, "image/jpeg")
     text = (text or "").strip()[:1500]
     if audio is not None:
         sound = await audio.read(MAX_AUDIO + 1)
@@ -278,8 +287,13 @@ async def api_listing(
         raise HTTPException(status_code=400, detail="Send a photo, voice note or description")
     listing = await run_in_threadpool(ai.make_listing, text, image, image_type)
     product_id = db.create_draft(producer, text, listing)
-    if image:
-        save_photo(product_id, image, image_type)
+    if images:
+        names = []
+        for n, (data, kind) in enumerate(images):
+            name = f"{product_id}{'' if n == 0 else f'-{n}'}.{'png' if 'png' in kind else 'jpg'}"
+            (media_dir() / name).write_bytes(data)
+            names.append(name)
+        db.set_photos(product_id, names)
     return public_fields(db.get(product_id))
 
 
@@ -379,6 +393,23 @@ def qr(product_id: int, request: Request):
 def poster(product_id: int):
     p = live_or_404(product_id)
     return pages.poster(p, f"/p/{product_id}/qr.png")
+
+
+@app.get("/qr/{target}.png")
+def site_qr(target: str, request: Request):
+    """QR for the whole market (shop) or for the seller app (sell)."""
+    paths = {"shop": "/?src=qr", "sell": "/sell"}
+    if target not in paths:
+        raise HTTPException(status_code=404)
+    buf = io.BytesIO()
+    qrcode.make(f"{base_url() or str(request.base_url).rstrip('/')}{paths[target]}",
+                box_size=10, border=2).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png")
+
+
+@app.get("/poster", response_class=HTMLResponse)
+def market_poster():
+    return pages.market_poster()
 
 
 @app.get("/api/stats")

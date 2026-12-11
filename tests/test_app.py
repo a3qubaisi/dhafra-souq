@@ -292,3 +292,38 @@ def test_souq_installable(client):
     m = client.get("/manifest.webmanifest").json()
     assert m["start_url"] == "/" and m["short_name"] == "Dhafra Souq"
     assert client.get("/icon-512.png").content[:4] == b"\x89PNG"
+
+
+def test_seller_app_several_photos_gallery(client):
+    files = [("photos", (f"p{i}.jpg", b"\xff\xd8img" + bytes([i]), "image/jpeg")) for i in range(4)]
+    r = client.post("/api/listing", data={"seller_key": KEY, "text": "سدو يدوي بسعر 300 درهم"}, files=files)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["photo"] == "1.jpg" and d["photos"] == ["1.jpg", "1-1.jpg", "1-2.jpg", "1-3.jpg"]
+    for name in d["photos"]:
+        assert client.get(f"/media/{name}").status_code == 200
+    assert client.post("/api/listing/1/publish", json=publish_body()).status_code == 200
+    page = client.get("/p/1").text
+    assert 'class="gallery"' in page and page.count('src="/media/1') == 4 and "Share" in page
+    assert client.post("/api/my", json={"seller_key": KEY}).json()[0]["photos"][3] == "1-3.jpg"
+
+
+def test_seller_app_photo_limits(client):
+    too_many = [("photos", (f"p{i}.jpg", b"\xff\xd8x", "image/jpeg")) for i in range(7)]
+    assert client.post("/api/listing", data={"seller_key": KEY, "text": "x"}, files=too_many).status_code == 400
+    not_image = [("photos", ("a.pdf", b"%PDF", "application/pdf"))]
+    assert client.post("/api/listing", data={"seller_key": KEY, "text": "x"}, files=not_image).status_code == 400
+    one = client.post("/api/listing", data={"seller_key": KEY, "text": "عسل 50 درهم"},
+                      files=[("photos", ("p.jpg", b"\xff\xd8x", "image/jpeg"))]).json()
+    assert one["photos"] == [one["photo"]]
+    client.post(f"/api/listing/{one['id']}/publish", json=publish_body())
+    assert 'class="gallery"' not in client.get(f"/p/{one['id']}").text
+
+
+def test_market_poster_and_qr(client):
+    page = client.get("/poster")
+    assert page.status_code == 200 and "/qr/shop.png" in page.text and "/qr/sell.png" in page.text
+    for target in ("shop", "sell"):
+        r = client.get(f"/qr/{target}.png")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get("/qr/other.png").status_code == 404

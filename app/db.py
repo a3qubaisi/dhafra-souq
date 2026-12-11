@@ -1,4 +1,5 @@
 """SQLite storage for producers' products and visitor activity counters."""
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -39,10 +40,12 @@ def connect():
     conn.row_factory = sqlite3.Row
     try:
         conn.executescript(SCHEMA)
-        try:  # added for the installable app: seller's WhatsApp number for orders
-            conn.execute("ALTER TABLE products ADD COLUMN contact TEXT")
-        except sqlite3.OperationalError:
-            pass
+        # added for the installable app: seller's WhatsApp number, and extra photos (JSON list)
+        for column in ("contact TEXT", "photos TEXT"):
+            try:
+                conn.execute(f"ALTER TABLE products ADD COLUMN {column}")
+            except sqlite3.OperationalError:
+                pass
         yield conn
         conn.commit()
     finally:
@@ -68,6 +71,23 @@ def update_draft(product_id: int, text: str, listing: dict) -> None:
 def set_photo(product_id: int, photo: str) -> None:
     with connect() as c:
         c.execute("UPDATE products SET photo=? WHERE id=?", (photo, product_id))
+
+
+def set_photos(product_id: int, photos: list[str]) -> None:
+    """First photo is the main one; all of them are shown on the product page."""
+    with connect() as c:
+        c.execute("UPDATE products SET photo=?, photos=? WHERE id=?",
+                  (photos[0] if photos else None, json.dumps(photos), product_id))
+
+
+def photo_list(p) -> list[str]:
+    try:
+        photos = json.loads(p["photos"] or "[]") if "photos" in p.keys() else []
+    except (TypeError, ValueError):
+        photos = []
+    if not photos and p["photo"]:
+        photos = [p["photo"]]
+    return [x for x in photos if isinstance(x, str)]
 
 
 def latest_draft(producer: str):

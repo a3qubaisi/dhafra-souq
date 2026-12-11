@@ -30,6 +30,11 @@ STYLE = """
   .muted { color:var(--muted); font-size:13px; }
   .product { background:#fff; border-radius:12px; overflow:hidden; }
   .product img, .product .ph { height:300px; }
+  .share { display:block; width:100%; margin-top:10px; padding:12px; border:1px solid #d9cbb2; border-radius:12px;
+           background:#fff; font-size:16px; font-family:inherit; cursor:pointer; }
+  .gallery { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:4px; }
+  .gallery img { flex:0 0 100%; height:300px; object-fit:cover; scroll-snap-align:center; }
+  .count { margin:6px 18px 0; color:#7a6a5a; font-size:13px; }
   .product .body { padding:16px 18px; }
   .btn { display:block; text-align:center; background:#1f8f4e; color:#fff; padding:14px;
          border-radius:10px; font-size:18px; text-decoration:none; margin-top:14px; }
@@ -57,6 +62,18 @@ def _photo(p) -> str:
     if p["photo"]:
         return f'<img src="/media/{escape(p["photo"])}" alt="{escape(p["name_en"] or "")}">'
     return f'<div class="ph">{ICONS.get(p["category"], "🛍️")}</div>'
+
+
+def _gallery(p) -> str:
+    from . import db
+    photos = db.photo_list(p)
+    if len(photos) < 2:
+        return _photo(p)
+    alt = escape(p["name_en"] or "")
+    slides = "".join(f'<img src="/media/{escape(x)}" alt="{alt} {n + 1}" loading="lazy">'
+                     for n, x in enumerate(photos))
+    return (f'<div class="gallery">{slides}</div>'
+            f'<p class="count">📷 {len(photos)} — اسحب لرؤية المزيد · swipe for more</p>')
 
 
 def page(title: str, body: str) -> str:
@@ -92,7 +109,9 @@ def catalog(products, stats: dict, active: str | None) -> str:
         "and after you go home · اشترِ مباشرة من مزارع وأسر الظفرة</p>"
         '<a href="/sell" style="display:inline-block;margin-top:10px;background:#fff;color:#7a3e1d;'
         'padding:9px 16px;border-radius:20px;text-decoration:none;font-weight:600">'
-        "🌴 اعرض منتجاتك · Sell your products</a></header>"
+        "🌴 اعرض منتجاتك · Sell your products</a> "
+        '<a href="/poster" style="display:inline-block;margin-top:10px;color:#fff;padding:9px 4px">'
+        "🖨️ ملصق السوق · Market poster</a></header>"
         f'<div class="wrap"><div class="stats">{stat_html}</div>'
         f'<div class="chips">{"".join(chips)}</div><div class="grid">{"".join(cards)}</div></div>')
     return page("Dhafra Souq · سوق الظفرة", body)
@@ -102,13 +121,17 @@ def product(p) -> str:
     body = (
         '<header><h1><a href="/" style="color:#fff;text-decoration:none">'
         "Dhafra Souq · سوق الظفرة</a></h1></header>"
-        f'<div class="wrap"><div class="product">{_photo(p)}<div class="body">'
+        f'<div class="wrap"><div class="product">{_gallery(p)}<div class="body">'
         f'<h2 style="margin:0">{escape(p["name_en"] or "")}</h2>'
         f'<h2 class="ar" style="margin:4px 0 8px">{escape(p["name_ar"] or "")}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{escape(p["description_en"] or "")}</p>'
         f'<p class="ar">{escape(p["description_ar"] or "")}</p>'
         f'<a class="btn" href="/p/{p["id"]}/order">Order now · اطلب الآن</a>'
+        '<button class="share" onclick="(async()=>{const u=location.href.split(\'?\')[0];'
+        'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
+        'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
+        "📤 شارك مع أهلك وربعك · Share</button>"
         '<p class="muted">You order directly from the seller in Al Dhafra. '
         "الطلب يتم مباشرة مع البائع في الظفرة.</p>"
         "</div></div></div>")
@@ -128,6 +151,27 @@ def poster(p, qr_url: str) -> str:
         "امسح للطلب الآن أو بعد عودتك</p><p><b>Dhafra Souq · سوق الظفرة</b></p>"
         '<button class="noprint" onclick="window.print()">Print · طباعة</button>'
         "</body></html>")
+
+
+def market_poster() -> str:
+    """One printable poster for festival entrances, majlis and shops: shop QR + sell QR."""
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dhafra Souq poster</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<style>body{font-family:system-ui,Tahoma,sans-serif;text-align:center;padding:24px;color:#2b211b;"
+        "background:#f6eddc}h1{margin:0;color:#7a3e1d;font-size:34px}.sub{font-size:18px;margin:6px 0 22px}"
+        ".row{display:flex;gap:24px;justify-content:center;flex-wrap:wrap}.box{background:#fff;border-radius:16px;"
+        "padding:18px;width:280px}.box img{width:240px;height:240px}.box h2{margin:6px 0 2px;font-size:22px}"
+        ".box p{margin:0;color:#6b5a48}@media print{.noprint{display:none}body{background:#fff}}</style></head><body>"
+        "<h1>🌴 سوق الظفرة · Dhafra Souq</h1>"
+        '<p class="sub">من مزارع وأسر الظفرة إلى بيتك — Straight from Al Dhafra\'s farms and families</p>'
+        '<div class="row"><div class="box"><img src="/qr/shop.png" alt="Shop QR">'
+        "<h2>🛍️ تسوّق · Shop</h2><p>امسح واطلب على الواتساب<br>Scan and order on WhatsApp</p></div>"
+        '<div class="box"><img src="/qr/sell.png" alt="Sell QR">'
+        "<h2>🌴 بيع منتجاتك · Sell</h2><p>صوّر منتجك، والذكاء الاصطناعي يكتب الإعلان<br>"
+        "Take a photo, AI writes your listing</p></div></div>"
+        '<p class="noprint" style="margin-top:22px"><button onclick="window.print()" '
+        'style="font-size:18px;padding:10px 22px">Print · طباعة</button></p></body></html>')
 
 
 def whatsapp_order_link(producer: str, p, page_url: str) -> str:
