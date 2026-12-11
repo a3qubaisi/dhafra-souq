@@ -88,3 +88,7 @@ MIT, open source as required by the Tatweer Hackathon.
 - **Pay on pickup** advice is shown next to every order button.
 - **Photos are cleaned**: only real images are stored, and they are re-saved without hidden data such as GPS location.
 - **Limits and headers**: per-visitor rate limits on AI drafts, questions, reports and admin sign-in; `nosniff`, `DENY` framing and a strict referrer policy on every page.
+
+## Test-mode payments
+
+Set `STRIPE_SECRET_KEY` to a Stripe **test** key (`sk_test_…`) and every priced product gets a "Pay now · Apple Pay · Card" button that opens Stripe Checkout. Live keys are refused on purpose: no real money moves through the souq. After paying, the buyer sends the order to the seller on WhatsApp with the payment reference.

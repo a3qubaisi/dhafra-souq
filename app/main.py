@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 
 from fastapi.concurrency import run_in_threadpool
 
-from . import admin_page, ai, db, pages, pwa, telegram, whatsapp
+from . import admin_page, ai, db, pages, payments, pwa, telegram, whatsapp
 from .sell_page import SELL_HTML
 
 logging.basicConfig(level=logging.INFO)
@@ -69,6 +69,7 @@ LIMIT_LISTING = Limiter(120, 600)     # AI listing drafts
 LIMIT_ASK = Limiter(300, 600)         # assistant questions
 LIMIT_REPORT = Limiter(6, 600)        # buyer reports
 LIMIT_ADMIN = Limiter(10, 600)        # wrong admin keys
+LIMIT_PAY = Limiter(30, 600)          # test checkouts
 
 
 def approval_on() -> bool:
@@ -577,6 +578,61 @@ def order(product_id: int, request: Request, qty: int = 1, mode: str = "", lang:
         target = pages.whatsapp_order_link(p["contact"] or p["producer"], p, page_url, qty, mode,
                                            "en" if lang == "en" else "ar")
     return RedirectResponse(target, status_code=303)
+
+
+@app.get("/p/{product_id}/pay")
+def pay(product_id: int, request: Request, qty: int = 1, mode: str = "", lang: str = "ar"):
+    """Stripe checkout in TEST mode: cards, Apple Pay and Google Pay, no real money."""
+    if not payments.enabled():
+        raise HTTPException(status_code=404, detail="Payments are off")
+    LIMIT_PAY.check(client_ip(request))
+    p = live_or_404(product_id)
+    if p["price_aed"] is None or p["price_aed"] < 2:
+        raise HTTPException(status_code=400, detail="This product has no price to pay")
+    qty = min(max(qty, 1), 99)
+    mode = mode if mode in ("pickup", "delivery") else ("delivery" if db.avail_of(p) == "delivery" else "pickup")
+    lang = "en" if lang == "en" else "ar"
+    base = base_url() or str(request.base_url).rstrip("/")
+    name = (p["name_en"] or p["name_ar"]) if lang == "en" else (p["name_ar"] or p["name_en"])
+    try:
+        url = payments.create_checkout(
+            name, float(p["price_aed"]), qty,
+            f"{base}/paid?session_id={{CHECKOUT_SESSION_ID}}&lang={lang}", f"{base}/p/{product_id}",
+            {"product_id": product_id, "qty": qty, "mode": mode, "lang": lang})
+    except Exception as exc:
+        logging.warning("Stripe checkout failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Payment page is not available right now")
+    return RedirectResponse(url, status_code=303)
+
+
+@app.get("/paid", response_class=HTMLResponse)
+def paid(request: Request, session_id: str = ""):
+    if not payments.enabled():
+        raise HTTPException(status_code=404)
+    s = payments.get_session(session_id)
+    meta = (s or {}).get("metadata") or {}
+    try:
+        p = db.get(int(meta.get("product_id", "0")))
+    except ValueError:
+        p = None
+    if s is None or p is None:
+        return HTMLResponse(pages.paid(None, False, "", None), status_code=404)
+    if s.get("payment_status") != "paid":
+        return HTMLResponse(pages.paid(p, False, "", None))
+    qty = min(max(int(meta.get("qty", "1") or 1), 1), 99)
+    mode = meta.get("mode") if meta.get("mode") in ("pickup", "delivery") else "pickup"
+    lang = "en" if meta.get("lang") == "en" else "ar"
+    total = (s.get("amount_total") or 0) / 100
+    amount = (f"AED {total:g}" if lang == "en" else f"{total:g} درهم")
+    page_url = f"{base_url() or str(request.base_url).rstrip('/')}/p/{p['id']}"
+    ref = session_id[-8:]
+    if p["producer"].startswith("telegram:"):
+        link = f"/p/{p['id']}/order?qty={qty}&mode={mode}&lang={lang}"
+    else:
+        digits = "".join(ch for ch in (p["contact"] or p["producer"]) if ch.isdigit())
+        from urllib.parse import quote
+        link = f"https://wa.me/{digits}?text={quote(pages.order_message(p, page_url, qty, mode, lang, paid_ref=ref))}"
+    return HTMLResponse(pages.paid(p, True, amount, link))
 
 
 @app.get("/p/{product_id}/qr.png")
