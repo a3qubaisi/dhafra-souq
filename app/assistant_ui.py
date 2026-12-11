@@ -89,7 +89,8 @@ STYLE = """
   .box-total { background:var(--palm); color:#fff; border-radius:14px; padding:10px 14px; font-weight:700;
                display:flex; justify-content:space-between; }
   .thinking { color:var(--muted); font-size:14px; }
-  @media (min-width:900px) { .sheet { inset:auto 24px 96px auto; width:420px; border-radius:22px; max-height:74vh; }
+  @media (min-width:900px) { .sheet { inset:auto 24px 96px auto; width:400px; border-radius:22px; max-height:74vh; }
+                              .sheet.open { min-height:0; } #askLog { flex:none; }
                               .sheet-bg.open { display:none; } }
 </style>
 """
@@ -117,7 +118,7 @@ def widget(catalog: list[dict]) -> str:
         + f'<button type="button" class="fab" data-open-ask aria-label="AI Support">{BUBBLE}</button>'
         '<div class="sheet-bg" data-close-ask></div>'
         '<section class="sheet" role="dialog" aria-label="AI Support" id="askSheet">'
-        f'<div class="sheet-head"><div><b>AI Support</b><small>{L("سوق الظفرة", "Dhafra Souq")}</small></div>'
+        f'<div class="sheet-head"><div><b>{L("المساعد الذكي", "AI Support")}</b><small>{L("سوق الظفرة", "Dhafra Souq")}</small></div>'
         '<button type="button" data-close-ask aria-label="Close">×</button></div>'
         f'<div class="hello"><p>{L("مرحبا!", "Hello!")}</p>'
         f'<h4>{L("أقدر أساعدك في", "How can I help you with")}</h4><h4 class="tw" aria-live="polite"><span></span><i></i></h4></div>'
@@ -126,11 +127,11 @@ def widget(catalog: list[dict]) -> str:
         'data-ph-ar="اكتب رسالتك…" data-ph-en="Type a message…">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form></section>'
-        '<div class="voice" id="voiceMode" data-state="idle" role="dialog" aria-label="AI Support voice">'
+        '<div class="voice" id="voiceMode" data-state="idle" role="dialog" aria-label="Voice">'
         '<div class="orb-wrap"><div class="orb"><i></i><b></b></div></div>'
         '<p class="vcap" aria-live="polite"></p>'
         '<div class="vbar"><form class="vpill"><input autocomplete="off" '
-        'data-ph-ar="اسأل AI Support…" data-ph-en="Ask AI Support…"><button aria-label="Send">↑</button></form>'
+        'data-ph-ar="اسأل المساعد الذكي…" data-ph-en="Ask AI Support…"><button aria-label="Send">↑</button></form>'
         f'<button type="button" class="vbtn" data-vmute aria-label="Mic">{MIC}</button>'
         '<button type="button" class="vbtn vx" data-vclose aria-label="Close">✕</button></div></div>'
         f'<script type="application/json" id="souq-data">{data}</script>'

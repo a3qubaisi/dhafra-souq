@@ -459,7 +459,7 @@ def test_no_festival_wording_anywhere(client):
 def test_ai_support_sections_follow_categories_and_no_chips(client, monkeypatch):
     from app import ai
     home = client.get("/").text
-    assert "AI Support" in home and "data-q-ar" not in home and 'class="ask-chips' not in home
+    assert "المساعد الذكي" in home and "AI Support" in home and "data-q-ar" not in home and 'class="ask-chips' not in home
     assert '"sections"' in home and "webkitSpeechRecognition" in home and 'id="voiceMode"' in home
     # a new section added by the owner is understood by its own name, with no extra keyword list
     monkeypatch.setitem(ai.CATEGORIES, "coffee_new", ("Arabic coffee", "قهوة عربية"))

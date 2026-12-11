@@ -36,7 +36,7 @@ STYLE = """
   .product .media { background:#fff; }
   .product .media > img { width:auto; height:auto; max-width:100%; max-height:340px; margin:16px auto 4px; }
   .product .media > .ph { width:100%; display:block; }
-  .product .media > img { display:block; background:#fff; }
+  .product .media > img { display:block; border-radius:14px; }
   .share { display:block; width:100%; margin-top:10px; padding:12px; border:1px solid #d9cbb2; border-radius:12px;
            background:#fff; font-size:16px; font-family:inherit; cursor:pointer; }
   .gallery { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:4px; }
@@ -154,7 +154,7 @@ STORE_STYLE = """
   .tile { position:relative; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
           background:#fff; border:1px solid #efe4d1; text-decoration:none; color:var(--ink);
           box-shadow:0 6px 18px rgba(60,30,10,.07); }
-  .tile .pic { display:block; aspect-ratio:1 / 0.86; background:#fff; padding:10px 10px 0; }
+  .tile .pic { display:block; aspect-ratio:1.45 / 1; background:#fff; padding:10px 10px 0; }
   .tile img { width:100%; height:100%; object-fit:cover; display:block; border-radius:16px; }
   .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px;
                  background:#f6eddc; border-radius:16px; }
