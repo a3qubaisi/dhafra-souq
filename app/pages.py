@@ -32,6 +32,7 @@ STYLE = """
   .muted { color:var(--muted); font-size:13px; }
   .product { background:#fff; border-radius:12px; overflow:hidden; }
   .product img, .product .ph { height:300px; }
+  .product .media > img, .product .media > .ph { width:100%; object-fit:cover; display:block; }
   .share { display:block; width:100%; margin-top:10px; padding:12px; border:1px solid #d9cbb2; border-radius:12px;
            background:#fff; font-size:16px; font-family:inherit; cursor:pointer; }
   .gallery { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:4px; }
@@ -210,7 +211,7 @@ def _tile(p, href: str, current: bool = False) -> str:
            else f'<div class="noimg">{ICONS.get(p["category"], "🛍️")}</div>')
     value = p["price_aed"]
     price = "" if value is None else _price({"price_aed": value, "unit": None})
-    return (f'<a class="tile reveal{" current" if current else ""}" href="{href}">{img}'
+    return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}" href="{href}">{img}'
             f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i></span></a>')
 
 
