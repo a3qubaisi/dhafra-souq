@@ -2,17 +2,18 @@
 import json
 
 from .ai import CATEGORIES
+from .i18n import HEAD as LANG_HEAD, TOGGLE, fill, title_en
 from .pwa import head_tags
 
-_CATS = json.dumps({k: f"{ar} · {en}" for k, (en, ar) in CATEGORIES.items()}, ensure_ascii=False)
+_CATS = json.dumps({k: [ar, en] for k, (en, ar) in CATEGORIES.items()}, ensure_ascii=False)
 
 SELL_HTML = """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>البيع في سوق الظفرة · Sell on Dhafra Souq</title>
-""" + head_tags("Dhafra Souq", "#7a3e1d") + """
+<title>البيع في سوق الظفرة</title>
+""" + title_en("Sell on Dhafra Souq") + LANG_HEAD + head_tags("Dhafra Souq", "#7a3e1d") + """
 <style>
   :root { --sand:#f6eddc; --palm:#3f6b3a; --date:#7a3e1d; --ink:#2b211b; --muted:#6f625a; --ok:#1f8f4e; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -26,7 +27,7 @@ SELL_HTML = """<!DOCTYPE html>
   main { max-width:520px; margin:0 auto; padding:14px; }
   .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; }
   .card h2 { margin:0 0 8px; font-size:16px; }
-  .en { color:var(--muted); font-size:12px; direction:ltr; unicode-bidi:isolate; }
+  .hdr { display:flex; gap:8px; align-items:center; } .hdr .lang { color:#fff; padding:6px 12px; font-size:13px; }
   .big { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:2px dashed #c9a77c;
          border-radius:12px; background:#fffaf2; color:var(--date); font-size:17px; padding:16px; cursor:pointer;
          font-family:inherit; }
@@ -84,84 +85,82 @@ SELL_HTML = """<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <div><h1>🌴 البيع في سوق الظفرة</h1><small>Sell on Dhafra Souq</small></div>
-  <a href="/">🛍️ السوق · Shop</a>
+  <div><h1>🌴 {{البيع في سوق الظفرة|Sell on Dhafra Souq}}</h1></div>
+  <div class="hdr">""" + TOGGLE + """<a href="/">🛍️ {{السوق|Shop}}</a></div>
 </header>
 <main>
   <div class="intro">
-    <div><b>١</b>أضف صور منتجك (لين ٦)<br><span class="en">Add photos of your product (up to 6)</span></div>
-    <div><b>٢</b>تكلم أو اكتب الاسم والسعر<br><span class="en">Say or type the name and price</span></div>
-    <div><b>٣</b>الذكاء الاصطناعي يكتب الإعلان وتنشره مع QR<br><span class="en">AI writes the listing; publish with a QR code</span></div>
+    <div><b>{{١|1}}</b>{{أضف صور منتجك (لين ٦)|Add photos of your product (up to 6)}}</div>
+    <div><b>{{٢|2}}</b>{{تكلم أو اكتب الاسم والسعر|Say or type the name and price}}</div>
+    <div><b>{{٣|3}}</b>{{الذكاء الاصطناعي يكتب الإعلان وتنشره مع QR|AI writes the listing; publish it with a QR code}}</div>
   </div>
   <section id="step1">
     <div class="card">
-      <h2>١. صور المنتج <span class="en">Product photos (up to 6)</span></h2>
+      <h2>{{١. صور المنتج (لين ٦)|1. Product photos (up to 6)}}</h2>
       <div class="row">
-        <div class="phone-only"><label class="big" for="camera">📷 صوّر · Camera</label></div>
-        <div><label class="big" for="gallery"><span class="phone">🖼️ من الألبوم · Gallery</span><span class="pc">🖼️ اختر صور من جهازك · Choose photos</span></label></div>
+        <div class="phone-only"><label class="big" for="camera">📷 {{صوّر|Camera}}</label></div>
+        <div><label class="big" for="gallery"><span class="phone">🖼️ {{من الألبوم|Gallery}}</span><span class="pc">🖼️ {{اختر صور من جهازك|Choose photos}}</span></label></div>
       </div>
       <input id="camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="gallery" type="file" accept="image/*" multiple hidden>
       <div id="previews"></div>
-      <p class="hint" id="photoHint">تقدر تضيف لين ٦ صور · You can add up to 6 photos</p>
+      <p class="hint" id="photoHint">{{تقدر تضيف لين ٦ صور|You can add up to 6 photos}}</p>
     </div>
     <div class="card">
-      <h2>٢. تكلم عن منتجك <span class="en">Describe it by voice</span></h2>
-      <p style="margin:0 0 8px;font-size:14px">قول اسمه وسعره وشو يميزه · Say its name, price and what makes it special</p>
-      <button type="button" id="rec" class="big">🎙️ سجّل · Record</button>
+      <h2>{{٢. تكلم عن منتجك|2. Describe it by voice}}</h2>
+      <p style="margin:0 0 8px;font-size:14px">{{قول اسمه وسعره وشو يميزه|Say its name, price and what makes it special}}</p>
+      <button type="button" id="rec" class="big">🎙️ {{سجّل|Record}}</button>
       <audio id="playback" controls></audio>
-      <label class="f">أو اكتب · Or type</label>
-      <textarea id="text" placeholder="مثال: تمر خلاص من مزرعتنا في ليوا، الكيلو بـ 45 درهم"></textarea>
+      <label class="f">{{أو اكتب|Or type}}</label>
+      <textarea id="text" data-ph-ar="مثال: تمر خلاص من مزرعتنا في ليوا، الكيلو بـ 45 درهم" data-ph-en="e.g. Khalas dates from our farm in Liwa, 45 AED a kilo"></textarea>
     </div>
-    <button id="make" class="main" disabled>✨ اكتب إعلاني بالذكاء الاصطناعي · Create my listing</button>
+    <button id="make" class="main" disabled>✨ {{اكتب إعلاني بالذكاء الاصطناعي|Create my listing with AI}}</button>
   </section>
 
   <section id="step2" class="hidden">
     <div class="card">
-      <h2>٣. راجع الإعلان <span class="en">Check your listing</span></h2>
-      <label class="f">الاسم بالعربي · Name (Arabic)</label><input type="text" id="name_ar">
-      <label class="f">الاسم بالإنجليزي · Name (English)</label><input type="text" id="name_en" class="ltr">
+      <h2>{{٣. راجع الإعلان|3. Check your listing}}</h2>
+      <label class="f">{{الاسم بالعربي|Name (Arabic)}}</label><input type="text" id="name_ar">
+      <label class="f">{{الاسم بالإنجليزي|Name (English)}}</label><input type="text" id="name_en" class="ltr">
       <div class="row">
-        <div><label class="f">السعر (درهم) · Price (AED)</label><input type="number" id="price_aed" min="0" step="0.5" inputmode="decimal"></div>
-        <div><label class="f">الوحدة · Unit</label><input type="text" id="unit" placeholder="1 kg"></div>
+        <div><label class="f">{{السعر (درهم)|Price (AED)}}</label><input type="number" id="price_aed" min="0" step="0.5" inputmode="decimal"></div>
+        <div><label class="f">{{الوحدة|Unit}}</label><input type="text" id="unit" placeholder="1 kg"></div>
       </div>
-      <label class="f">الفئة · Category</label><select id="category"></select>
-      <label class="f">الوصف بالعربي · Description (Arabic)</label><textarea id="description_ar"></textarea>
-      <label class="f">الوصف بالإنجليزي · Description (English)</label><textarea id="description_en" class="ltr"></textarea>
+      <label class="f">{{الفئة|Category}}</label><select id="category"></select>
+      <label class="f">{{الوصف بالعربي|Description (Arabic)}}</label><textarea id="description_ar"></textarea>
+      <label class="f">{{الوصف بالإنجليزي|Description (English)}}</label><textarea id="description_en" class="ltr"></textarea>
     </div>
     <div class="card">
-      <h2>٤. محلك ورقم واتساب <span class="en">Your shop and WhatsApp number</span></h2>
-      <label class="f">اسم المحل أو المزرعة (اختياري) · Shop or farm name (optional)</label>
-      <input type="text" id="shop" maxlength="60" placeholder="مثال: مزرعة الظفرة للتمور">
-      <label class="f">رقم واتساب للطلبات · WhatsApp number for orders</label>
+      <h2>{{٤. محلك ورقم واتساب|4. Your shop and WhatsApp number}}</h2>
+      <label class="f">{{اسم المحل أو المزرعة (اختياري)|Shop or farm name (optional)}}</label>
+      <input type="text" id="shop" maxlength="60" data-ph-ar="مثال: مزرعة الظفرة للتمور" data-ph-en="e.g. Al Dhafra Date Farm">
+      <label class="f">{{رقم واتساب للطلبات|WhatsApp number for orders}}</label>
       <input type="tel" id="whatsapp" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="tel">
       <label class="check"><input type="checkbox" id="consent">
-        <span>أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة.<br>
-        <span class="en">I agree my number appears on the product page so visitors can order from me.</span></span></label>
+        <span>{{أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة.|I agree my number appears on the product page so visitors can order from me.}}</span></label>
     </div>
-    <button id="publish" class="main" disabled>🚀 انشر · Publish</button>
-    <p style="text-align:center"><button class="ghost" id="back">↩︎ رجوع · Back</button></p>
+    <button id="publish" class="main" disabled>🚀 {{انشر|Publish}}</button>
+    <p style="text-align:center"><button class="ghost" id="back">↩︎ {{رجوع|Back}}</button></p>
   </section>
 
   <section id="step3" class="hidden">
     <div class="card done" style="text-align:center">
-      <h2>🎉 تم النشر! · Published!</h2>
+      <h2>🎉 {{تم النشر!|Published!}}</h2>
       <img class="qr" id="qr" alt="QR">
       <div class="links">
         <a id="pageLink" target="_blank"></a>
-        <a id="posterLink" target="_blank">🖨️ اطبع ملصق QR لمحلك · Print the QR poster for your stall</a>
+        <a id="posterLink" target="_blank">🖨️ {{اطبع ملصق QR لمحلك|Print the QR poster for your stall}}</a>
       </div>
-      <button class="ghost" id="share">📤 شارك · Share</button>
+      <button class="ghost" id="share">📤 {{شارك|Share}}</button>
     </div>
-    <button class="main" id="another">➕ أضف منتج آخر · Add another product</button>
+    <button class="main" id="another">➕ {{أضف منتج آخر|Add another product}}</button>
   </section>
 
   <div id="mineCard" class="card hidden" style="margin-top:12px">
-    <h2>منتجاتي <span class="en">My products</span></h2>
+    <h2>{{منتجاتي|My products}}</h2>
     <div id="mine" class="mine"></div>
   </div>
-  <p class="note">تُحفظ منتجاتك على هذا الجهاز. لا نأخذ أي عمولة — الطلب يتم بينك وبين الزبون مباشرة.<br>
-    <span class="en" style="display:block">Your products are linked to this phone. No commission — orders go straight between you and the customer.</span></p>
+  <p class="note">{{تُحفظ منتجاتك على هذا الجهاز. لا نأخذ أي عمولة — الطلب يتم بينك وبين الزبون مباشرة.|Your products are linked to this device. No commission — orders go straight between you and the customer.}}</p>
 </main>
 
 <script>
@@ -174,7 +173,7 @@ let key = store("souq_key", null);
 if (!key) { key = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); save("souq_key", key); }
 let photos = [], audio = null, audioType = "", draftId = null, recorder = null, chunks = [], lastUrl = "";
 
-for (const [k, label] of Object.entries(CATS)) { const o = document.createElement("option"); o.value = k; o.textContent = label; $("category").append(o); }
+for (const [k, label] of Object.entries(CATS)) { const o = document.createElement("option"); o.value = k; o.textContent = T(label[0], label[1]); $("category").append(o); }
 $("whatsapp").value = store("souq_phone", "");
 $("shop").value = store("souq_shop", "");
 
@@ -188,7 +187,7 @@ const MAX_PHOTOS = 6;
 async function addPhotos(e) {
   const files = [...e.target.files]; e.target.value = "";
   for (const f of files) {
-    if (photos.length >= MAX_PHOTOS) { alert("الحد ٦ صور · Up to 6 photos"); break; }
+    if (photos.length >= MAX_PHOTOS) { alert(T("الحد ٦ صور", "Up to 6 photos")); break; }
     if (!f.type.startsWith("image")) continue;
     photos.push(await shrink(f));
   }
@@ -202,10 +201,10 @@ function drawPhotos() {
     x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove photo");
     x.onclick = () => { photos.splice(i, 1); drawPhotos(); ready1(); };
     d.append(img, x);
-    if (i === 0) { const t = document.createElement("span"); t.className = "main-tag"; t.textContent = "الرئيسية · Main"; d.append(t); }
+    if (i === 0) { const t = document.createElement("span"); t.className = "main-tag"; t.textContent = T("الرئيسية", "Main"); d.append(t); }
     box.append(d);
   });
-  $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} صور · photos` : "تقدر تضيف لين ٦ صور · You can add up to 6 photos";
+  $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} ` + T("صور", "photos") : T("تقدر تضيف لين ٦ صور", "You can add up to 6 photos");
 }
 $("camera").addEventListener("change", addPhotos);
 $("gallery").addEventListener("change", addPhotos);
@@ -224,13 +223,13 @@ $("rec").addEventListener("click", async () => {
     recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
     recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); audioType = recorder.mimeType || "audio/webm";
       audio = new Blob(chunks, {type: audioType}); $("playback").src = URL.createObjectURL(audio); $("playback").style.display = "block";
-      $("rec").classList.remove("on"); $("rec").textContent = "🎙️ إعادة التسجيل · Record again"; ready1(); };
-    recorder.start(); $("rec").classList.add("on"); $("rec").textContent = "⏹️ إيقاف · Stop";
-  } catch (e) { alert("لم نتمكن من استخدام الميكروفون · Microphone not available"); }
+      $("rec").classList.remove("on"); $("rec").textContent = "🎙️ " + T("إعادة التسجيل", "Record again"); ready1(); };
+    recorder.start(); $("rec").classList.add("on"); $("rec").textContent = "⏹️ " + T("إيقاف", "Stop");
+  } catch (e) { alert(T("لم نتمكن من استخدام الميكروفون", "Microphone not available")); }
 });
 
 $("make").addEventListener("click", async () => {
-  $("make").disabled = true; $("make").innerHTML = '<span class="spin">⏳</span> الذكاء الاصطناعي يكتب… · AI is writing…';
+  $("make").disabled = true; $("make").innerHTML = '<span class="spin">⏳</span> ' + T("الذكاء الاصطناعي يكتب…", "AI is writing…");
   const fd = new FormData(); fd.append("seller_key", key); fd.append("text", $("text").value.trim());
   photos.forEach((b, i) => fd.append("photos", b, `photo${i + 1}.jpg`));
   if (audio) fd.append("audio", audio, "voice." + (audioType.includes("mp4") ? "m4a" : "webm"));
@@ -239,8 +238,8 @@ $("make").addEventListener("click", async () => {
     const d = await r.json(); draftId = d.id;
     for (const f of FIELDS) $(f).value = d[f] ?? "";
     $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); ready2(); scrollTo(0, 0);
-  } catch (e) { alert("لم ينجح، حاول مرة أخرى · Didn't work, please try again"); }
-  $("make").disabled = false; $("make").textContent = "✨ اكتب إعلاني بالذكاء الاصطناعي · Create my listing";
+  } catch (e) { alert(T("لم ينجح، حاول مرة أخرى", "Didn't work, please try again")); }
+  $("make").disabled = false; $("make").textContent = "✨ " + T("اكتب إعلاني بالذكاء الاصطناعي", "Create my listing with AI");
 });
 $("back").addEventListener("click", () => { $("step2").classList.add("hidden"); $("step1").classList.remove("hidden"); });
 
@@ -255,11 +254,11 @@ $("publish").addEventListener("click", async () => {
     const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value); lastUrl = d.url;
     $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
     $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
-  } catch (e) { alert("لم يتم النشر · Not published\\n" + (e.message || "")); $("publish").disabled = false; }
+  } catch (e) { alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
 });
 $("share").addEventListener("click", () => {
-  if (navigator.share) navigator.share({title: "Dhafra Souq · سوق الظفرة", url: lastUrl}).catch(() => {});
-  else { navigator.clipboard?.writeText(lastUrl); alert("تم نسخ الرابط · Link copied"); }
+  if (navigator.share) navigator.share({title: T("سوق الظفرة", "Dhafra Souq"), url: lastUrl}).catch(() => {});
+  else { navigator.clipboard?.writeText(lastUrl); alert(T("تم نسخ الرابط", "Link copied")); }
 });
 $("another").addEventListener("click", () => location.reload());
 
@@ -270,12 +269,12 @@ async function loadMine() {
     $("mine").replaceChildren(...items.map(p => {
       const row = document.createElement("div"); row.className = "item";
       const info = document.createElement("div");
-      const a = document.createElement("a"); a.href = `/p/${p.id}`; a.textContent = p.name_ar || p.name_en;
+      const a = document.createElement("a"); a.href = `/p/${p.id}`; a.textContent = T(p.name_ar || p.name_en, p.name_en || p.name_ar);
       const st = document.createElement("div"); st.className = "stats";
       st.textContent = `👀 ${p.views} · 📷 ${p.scans} · 🛒 ${p.order_clicks}`;
       info.append(a, st);
-      const hide = document.createElement("button"); hide.className = "ghost"; hide.textContent = "إخفاء · Hide";
-      hide.onclick = async () => { if (!confirm("إخفاء هذا المنتج؟ · Hide this product?")) return;
+      const hide = document.createElement("button"); hide.className = "ghost"; hide.textContent = T("إخفاء", "Hide");
+      hide.onclick = async () => { if (!confirm(T("إخفاء هذا المنتج؟", "Hide this product?"))) return;
         await fetch(`/api/listing/${p.id}/hide`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({seller_key: key})}); loadMine(); };
       row.append(info, hide); return row;
     }));
@@ -287,3 +286,5 @@ loadMine();
 </body>
 </html>
 """
+
+SELL_HTML = fill(SELL_HTML)
