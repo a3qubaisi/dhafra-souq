@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 from .ai import CATEGORIES
 from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en
+from . import assistant_ui
 from .pwa import head_tags
 
 STYLE = """
@@ -146,16 +147,43 @@ STORE_STYLE = """
   .shop .chips { justify-content:center; margin-bottom:22px; }
   .chip { background:rgba(255,255,255,.55); backdrop-filter:blur(6px); }
   .tiles { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
-  .tile { position:relative; display:block; aspect-ratio:4 / 5; border-radius:18px; overflow:hidden;
-          background:#ead9bd; text-decoration:none; color:#fff; box-shadow:0 6px 18px rgba(60,30,10,.10); }
-  .tile img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s ease; }
-  .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px; }
-  .tile .cap { position:absolute; inset:auto 0 0 0; padding:34px 12px 11px; text-align:start;
-               background:linear-gradient(transparent, rgba(20,10,5,.72)); }
-  .tile .cap b { display:block; font-size:15px; line-height:1.3; }
-  .tile .cap i { font-style:normal; font-size:13px; opacity:.92; }
+  .tile { position:relative; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
+          background:#fff; border:1px solid #efe4d1; text-decoration:none; color:var(--ink);
+          box-shadow:0 6px 18px rgba(60,30,10,.07); }
+  .tile .pic { display:block; aspect-ratio:1 / 0.86; background:#fff; padding:10px 10px 0; }
+  .tile img { width:100%; height:100%; object-fit:cover; display:block; border-radius:16px; transition:transform .5s ease; }
+  .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px;
+                 background:#f6eddc; border-radius:16px; }
+  .tile .cap { display:block; padding:10px 14px 13px; text-align:start; }
+  .tile .cap b { display:block; font-size:17px; line-height:1.3; }
+  .tile .cap i { display:block; font-style:normal; font-size:15px; font-weight:700; margin-top:2px; }
+  .tile .cap em { display:flex; align-items:center; gap:5px; font-style:normal; font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .tile .cap em svg { flex:0 0 auto; }
   .tile.current { outline:3px solid var(--palm); outline-offset:2px; }
   .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  .tbadge { position:absolute; top:16px; inset-inline-end:16px; background:rgba(255,255,255,.94); color:#6b5a48;
+            font-size:12px; font-weight:600; padding:3px 10px; border-radius:12px; border:1px solid #eadfcb; z-index:1; }
+  .tbadge.del { color:var(--palm); }
+  .after { max-width:1200px; margin:0 auto 18px; padding:0 18px; display:grid; gap:12px; grid-template-columns:1fr; }
+  .after > div { background:rgba(255,255,255,.65); border:1px solid rgba(122,62,29,.15); border-radius:18px; padding:14px 16px; }
+  .after b { display:block; font-size:16px; color:var(--date); margin-bottom:4px; }
+  .after span { color:var(--muted); font-size:14px; } .after a { display:inline-block; margin-top:6px; color:var(--palm); font-weight:700; text-decoration:none; }
+  @media (min-width:700px) { .after { grid-template-columns:1fr 1fr; } }
+  .pbadges { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .pbadge { background:#f3ead8; color:var(--date); font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:12px; }
+  .pbadge.del { background:#e7efdc; color:var(--palm); }
+  .tip { background:#fff8e6; border-radius:12px; padding:9px 12px; font-size:14px; }
+  .story { background:#f7f1e6; border-inline-start:4px solid var(--date); border-radius:12px; padding:10px 14px; margin:10px 0; }
+  .story b { color:var(--date); } .story p { margin:6px 0 0; line-height:1.7; }
+  .orderbox { border:1px solid #eadfcb; border-radius:16px; padding:12px; margin:12px 0; background:#fffdf8; }
+  .qty { display:flex; align-items:center; gap:8px; } .qty span { color:var(--muted); font-size:14px; }
+  .qty button { width:36px; height:36px; border-radius:50%; border:1px solid #d9cbb2; background:#fff; font-size:18px; cursor:pointer; }
+  .qty output { min-width:24px; text-align:center; font-weight:700; font-size:17px; }
+  .qty .total { margin-inline-start:auto; color:var(--date); font-size:16px; }
+  .modes { display:grid; gap:6px; margin:10px 0 4px; font-size:14px; }
+  .orderbox details { margin:10px 0; font-size:13px; color:var(--muted); }
+  .orderbox pre { white-space:pre-wrap; font-family:inherit; background:#f4f0e6; border-radius:10px; padding:10px; color:var(--ink); }
+  .orderbox .btn { margin-top:6px; }
   .js .reveal { opacity:0; transform:translateY(28px); transition:opacity .7s ease, transform .7s ease; }
   .js .reveal.in { opacity:1; transform:none; }
   .profile { max-width:1200px; margin:0 auto; padding:96px 18px 10px; display:flex; align-items:center; gap:16px; }
@@ -170,7 +198,7 @@ STORE_STYLE = """
                                .shop .chips::-webkit-scrollbar { display:none; } .chip { white-space:nowrap; } }
   @media (min-width:700px) { .tiles { grid-template-columns:repeat(3, 1fr); gap:16px; } }
   @media (min-width:1000px) { .tiles { grid-template-columns:repeat(4, 1fr); gap:20px; } .profile h1 { font-size:34px; } }
-  @media (hover:hover) { .tile:hover img { transform:scale(1.06); } }
+  @media (hover:hover) { .tile:hover img { transform:scale(1.04); } }
   @media (prefers-reduced-motion:reduce) { .js .reveal { opacity:1; transform:none; transition:none; }
     .cue { animation:none; } .tile img { transition:none; } }
 </style>
@@ -200,19 +228,70 @@ STORE_SCRIPT = """<script>
   }
   addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, {passive: true});
   onScroll();
+  // Order box: quantity, pickup/delivery, ready-made WhatsApp message.
+  document.querySelectorAll('.orderbox').forEach(function (box) {
+    var qty = 1, out = box.querySelector('output'), btn = box.querySelector('.btn'), pre = box.querySelector('.preview'),
+        total = box.querySelector('.total'), price = box.dataset.price === '' ? null : Number(box.dataset.price);
+    var n = function (v) { return Number(Math.round(v * 100) / 100).toLocaleString('en-US'); };
+    function mode() { var r = box.querySelector('input[type=radio]:checked'); return r ? r.value : box.dataset.mode; }
+    function draw() {
+      var en = document.documentElement.lang === 'en', m = mode(), u = box.dataset.unit ? ' / ' + box.dataset.unit : '';
+      out.textContent = qty;
+      total.textContent = price == null ? '' : (en ? 'AED ' + n(price * qty) : n(price * qty) + ' درهم');
+      var url = (location.protocol === 'file:' ? 'https://dhafra-souq.onrender.com' : location.origin) + '/p/' + box.dataset.id;
+      pre.textContent = en
+        ? ["Hello 👋 I'd like to order from Dhafra Souq:", '• ' + box.dataset.nameEn + ' × ' + qty]
+            .concat(price == null ? [] : ['• Price: AED ' + n(price) + u + ' — total AED ' + n(price * qty)])
+            .concat([m === 'pickup' ? "• I'll pick it up at your stall" : '• Please deliver to me after the festival', url]).join('\\n')
+        : ['السلام عليكم 👋 أبا أطلب من سوق الظفرة:', '• ' + box.dataset.nameAr + ' × ' + qty]
+            .concat(price == null ? [] : ['• السعر: ' + n(price) + ' درهم' + u + ' — المجموع ' + n(price * qty) + ' درهم'])
+            .concat([m === 'pickup' ? '• بستلمه من البسطة' : '• أبا توصيل بعد المهرجان', url]).join('\\n');
+      btn.href = '/p/' + box.dataset.id + '/order?qty=' + qty + '&mode=' + m + '&lang=' + (en ? 'en' : 'ar');
+    }
+    box.querySelectorAll('[data-step]').forEach(function (b) {
+      b.onclick = function () { qty = Math.min(99, Math.max(1, qty + Number(b.dataset.step))); draw(); };
+    });
+    box.querySelectorAll('input[type=radio]').forEach(function (r) { r.onchange = draw; });
+    addEventListener('souq-lang', draw);
+    draw();
+  });
 })();
 </script>"""
 
 
-def _tile(p, href: str, current: bool = False) -> str:
+WA_ICON = ('<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" '
+           'fill="none" stroke="#25a35a" stroke-width="2"/><path d="M8.5 8.5c.4-1 1.2-1 1.5-.4l.8 1.7c.2.4 0 .8-.3 1.1'
+           'l-.4.4c.6 1.2 1.5 2.1 2.7 2.7l.4-.4c.3-.3.7-.5 1.1-.3l1.7.8c.6.3.6 1.1-.4 1.5-2.6 1-7.1-3.5-6.1-6.1z" '
+           'fill="#25a35a"/></svg>')
+
+
+def tile_badges(products) -> dict:
+    """One honest badge per product, from real numbers: most ordered, most viewed, or delivery."""
+    out = {}
+    ordered = sorted((p for p in products if (p["order_clicks"] or 0) > 0), key=lambda p: -p["order_clicks"])[:2]
+    viewed = sorted((p for p in products if (p["views"] or 0) > 0 and p not in ordered), key=lambda p: -p["views"])[:2]
+    for p in ordered:
+        out[p["id"]] = f'<span class="tbadge">✨ {L("أكثر طلباً", "Most ordered")}</span>'
+    for p in viewed:
+        out.setdefault(p["id"], f'<span class="tbadge">👀 {L("الأكثر مشاهدة", "Most viewed")}</span>')
+    for p in products:
+        if "avail" in p.keys() and p["avail"] in ("delivery", "both"):
+            out.setdefault(p["id"], f'<span class="tbadge del">🚚 {L("توصيل", "Delivery")}</span>')
+    return out
+
+
+def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
     photos = __import__("app.db", fromlist=["photo_list"]).photo_list(p)
     alt = escape(p["name_ar"] or p["name_en"] or "")
     img = (f'<img src="/media/{escape(photos[0])}" alt="{alt}" loading="lazy">' if photos
            else f'<div class="noimg">{ICONS.get(p["category"], "🛍️")}</div>')
     value = p["price_aed"]
     price = "" if value is None else _price({"price_aed": value, "unit": None})
-    return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}" href="{href}">{img}'
-            f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i></span></a>')
+    avail = p["avail"] if "avail" in p.keys() and p["avail"] in ("delivery", "both") else "festival"
+    return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}" '
+            f'data-avail="{avail}" href="{href}"><span class="pic">{img}</span>{badge}'
+            f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i>'
+            f'<em>{WA_ICON}{L("طلب سريع بالواتساب", "Quick order on WhatsApp")}</em></span></a>')
 
 
 def _nav(solid: bool = False) -> str:
@@ -221,12 +300,15 @@ def _nav(solid: bool = False) -> str:
             f'<a class="pill" href="/sell">{L("بيع منتجاتك", "Sell")}</a></div></nav>')
 
 
-def catalog(products, stats: dict, active: str | None, slug_of=None) -> str:
-    chips = [f'<a class="chip{" on" if not active else ""}" href="/#shop">{L("الكل", "All")}</a>']
+def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str | None = None,
+            catalog_json: list | None = None) -> str:
+    chips = [f'<a class="chip{" on" if not active and not avail else ""}" href="/#shop">{L("الكل", "All")}</a>',
+             f'<a class="chip{" on" if avail else ""}" href="/?avail=delivery#shop">🚚 {L("بعد المهرجان", "After the festival")}</a>']
     for key, (en, ar) in CATEGORIES.items():
         on = " on" if key == active else ""
         chips.append(f'<a class="chip{on}" href="/?category={key}#shop">{ICONS[key]} {L(ar, en)}</a>')
-    tiles = [_tile(p, f'/s/{slug_of(p) if slug_of else ""}?p={p["id"]}') for p in products]
+    badges = tile_badges(products)
+    tiles = [_tile(p, f'/s/{slug_of(p) if slug_of else ""}?p={p["id"]}', badge=badges.get(p["id"], "")) for p in products]
     grid = (f'<div class="tiles">{"".join(tiles)}</div>' if tiles
             else f'<p class="empty">{L("لا توجد منتجات بعد", "No products yet")}</p>')
     body = (
@@ -237,37 +319,77 @@ def catalog(products, stats: dict, active: str | None, slug_of=None) -> str:
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب، في المهرجان أو بعد ما ترجع بيتك.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp, at the festival or after you go home.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
+        + assistant_ui.hero_box() +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
+        '<section class="after reveal"><div>'
+        f'<b>🏕️ {L("في المهرجان", "At the festival")}</b>'
+        f'<span>{L("زور البسطة واستلم منتجك بيدك.", "Visit the stall and take it home.")}</span></div><div>'
+        f'<b>🚚 {L("بعد المهرجان", "After the festival")}</b>'
+        f'<span>{L("المنتجات اللي عليها 🚚 تقدر تطلبها على الواتساب وتوصلك لين البيت.", "Products marked 🚚 can be ordered on WhatsApp and delivered home.")}</span>'
+        f'<a href="/?avail=delivery#shop">{L("شوف المنتجات ›", "See products ›")}</a></div></section>'
         f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{grid}</section>'
-        + STORE_SCRIPT)
+        + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     return page("سوق الظفرة", body, STORE_STYLE, "Dhafra Souq")
 
 
 def _product_block(p, slug: str | None = None) -> str:
+    keys = p.keys()
     more = (f'<a class="share" style="text-align:center;text-decoration:none;color:var(--ink)" href="/s/{slug}">'
             f'🏪 {L("كل منتجات البائع", "All products from this seller")}</a>' if slug else "")
     share = ('<button class="share" onclick="(async()=>{const u=location.origin+\'/p/' + str(p["id"]) + '\';'
              'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
              'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
              f'📤 {L("شارك مع أهلك وربعك", "Share with family and friends")}</button>')
+    avail = p["avail"] if "avail" in keys and p["avail"] in ("festival", "delivery", "both") else "festival"
+    badges = []
+    if avail in ("festival", "both"):
+        badges.append(f'<span class="pbadge">🏕️ {L("متوفر في المهرجان", "At the festival")}</span>')
+    if avail in ("delivery", "both"):
+        badges.append(f'<span class="pbadge del">🚚 {L("توصيل بعد المهرجان", "Delivery after the festival")}</span>')
+    tip_ar = p["tip_ar"] if "tip_ar" in keys else None
+    tip_en = p["tip_en"] if "tip_en" in keys else None
+    tip = f'<p class="tip">💡 {Le(tip_ar, tip_en)}</p>' if (tip_ar or tip_en) else ""
+    story = p["story"] if "story" in keys else None
+    shop = p["shop"] if "shop" in keys else None
+    story_html = (f'<div class="story"><b>🏡 {L("قصة البائع", "Meet the seller")}'
+                  f'{" · " + escape(shop) if shop else ""}</b><p>{escape(story)}</p></div>' if story else "")
+    modes = ""
+    if avail == "both":
+        modes = ('<div class="modes">'
+                 f'<label><input type="radio" name="mode-{p["id"]}" value="pickup" checked> 🏕️ {L("استلام من البسطة", "Pick up at the stall")}</label>'
+                 f'<label><input type="radio" name="mode-{p["id"]}" value="delivery"> 🚚 {L("توصيل بعد المهرجان", "Deliver after the festival")}</label></div>')
+    default_mode = "delivery" if avail == "delivery" else "pickup"
+    price = p["price_aed"]
+    unit = escape(p["unit"] or "")
+    order = (
+        f'<div class="orderbox" data-id="{p["id"]}" data-price="{"" if price is None else price}" data-unit="{unit}" '
+        f'data-name-ar="{escape(p["name_ar"] or p["name_en"] or "")}" data-name-en="{escape(p["name_en"] or p["name_ar"] or "")}" '
+        f'data-mode="{default_mode}">'
+        f'<div class="qty"><span>{L("الكمية", "Quantity")}</span>'
+        '<button type="button" data-step="-1" aria-label="-">−</button><output>1</output>'
+        '<button type="button" data-step="1" aria-label="+">+</button>'
+        '<b class="total"></b></div>' + modes +
+        f'<details><summary>{L("شوف رسالة الطلب", "Preview the order message")}</summary><pre class="preview"></pre></details>'
+        f'<a class="btn" href="/p/{p["id"]}/order?mode={default_mode}">{L("اطلب الآن على الواتساب", "Order now on WhatsApp")}</a></div>')
     return (
         f'<div class="product">{_gallery(p)}<div class="body">'
+        f'<div class="pbadges">{"".join(badges)}</div>'
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f'<a class="btn" href="/p/{p["id"]}/order">{L("اطلب الآن على الواتساب", "Order now on WhatsApp")}</a>'
-        f"{share}{more}"
-        f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة.", "You order directly from the seller in Al Dhafra.")}</p>'
+        f"{tip}{story_html}{order}{share}{more}"
+        f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
         "</div></div>")
 
 
-def product(p, slug: str | None = None) -> str:
-    body = _nav(solid=True) + f'<div class="wrap" style="padding-top:84px">{_product_block(p, slug)}</div>' + STORE_SCRIPT
+def product(p, slug: str | None = None, catalog_json: list | None = None) -> str:
+    body = (_nav(solid=True) + f'<div class="wrap" style="padding-top:84px">{_product_block(p, slug)}</div>'
+            + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     return page(f"{p['name_ar'] or p['name_en']} · سوق الظفرة", body, STORE_STYLE,
                 f"{p['name_en'] or p['name_ar']} · Dhafra Souq")
 
 
-def seller(slug: str, products, chosen=None) -> str:
+def seller(slug: str, products, chosen=None, catalog_json: list | None = None) -> str:
     shop = next((x["shop"] for x in products if "shop" in x.keys() and x["shop"]), None)
     counts = {}
     for x in products:
@@ -278,7 +400,9 @@ def seller(slug: str, products, chosen=None) -> str:
     sub = L("منتج واحد" if n == 1 else f"{n} منتجات", f"{n} product{'' if n == 1 else 's'}")
     featured = (f'<div class="featured reveal" id="p{chosen["id"]}">{_product_block(chosen)}</div>'
                 if chosen is not None else "")
-    tiles = "".join(_tile(x, f'/s/{slug}?p={x["id"]}#p{x["id"]}', chosen is not None and x["id"] == chosen["id"])
+    badges = tile_badges(products)
+    tiles = "".join(_tile(x, f'/s/{slug}?p={x["id"]}#p{x["id"]}', chosen is not None and x["id"] == chosen["id"],
+                          badges.get(x["id"], ""))
                     for x in products)
     body = (
         _nav(solid=True)
@@ -287,7 +411,7 @@ def seller(slug: str, products, chosen=None) -> str:
         + featured
         + f'<h3 class="section-title reveal">{L("منتجات البائع", "This seller&#39;s products")}</h3>'
         f'<section class="shop" style="padding-top:0"><div class="tiles">{tiles}</div></section>'
-        + STORE_SCRIPT)
+        + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     if chosen is not None:
         ar, en = chosen["name_ar"] or chosen["name_en"], chosen["name_en"] or chosen["name_ar"]
     else:
@@ -336,8 +460,29 @@ def market_poster() -> str:
         f"{_PRINT_BAR}</body></html>")
 
 
-def whatsapp_order_link(producer: str, p, page_url: str) -> str:
+def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: str = "ar") -> str:
+    """Ready-made WhatsApp order: product, quantity, total and pickup/delivery."""
+    price = p["price_aed"]
+    num = lambda v: int(v) if float(v).is_integer() else round(v, 2)
+    unit = f" / {p['unit']}" if p["unit"] else ""
+    if lang == "en":
+        lines = ["Hello 👋 I'd like to order from Dhafra Souq:",
+                 f"• {p['name_en'] or p['name_ar']} × {qty}"]
+        if price is not None:
+            lines.append(f"• Price: AED {num(price)}{unit} — total AED {num(price * qty)}")
+        lines.append("• I'll pick it up at your stall" if mode == "pickup" else "• Please deliver to me after the festival")
+        lines.append(page_url)
+    else:
+        lines = ["السلام عليكم 👋 أبا أطلب من سوق الظفرة:",
+                 f"• {p['name_ar'] or p['name_en']} × {qty}"]
+        if price is not None:
+            lines.append(f"• السعر: {num(price)} درهم{unit} — المجموع {num(price * qty)} درهم")
+        lines.append("• بستلمه من البسطة" if mode == "pickup" else "• أبا توصيل بعد المهرجان")
+        lines.append(page_url)
+    return "\n".join(lines)
+
+
+def whatsapp_order_link(producer: str, p, page_url: str, qty: int = 1, mode: str = "pickup",
+                        lang: str = "ar") -> str:
     digits = "".join(ch for ch in producer if ch.isdigit())
-    text = (f"Hello, I'd like to order: {p['name_en']}\n"
-            f"مرحباً، أبي أطلب: {p['name_ar']}\n{page_url}")
-    return f"https://wa.me/{digits}?text={quote(text)}"
+    return f"https://wa.me/{digits}?text={quote(order_message(p, page_url, qty, mode, lang))}"

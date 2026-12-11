@@ -245,6 +245,7 @@ def public_fields(p) -> dict:
     fields = {k: p[k] for k in p.keys() if k not in ("producer", "source_text", "contact")}
     fields["photos"] = db.photo_list(p)
     fields["seller"] = db.seller_slug(p["producer"])
+    fields["avail"] = db.avail_of(p)
     return fields
 
 
@@ -288,6 +289,7 @@ async def api_listing(
         raise HTTPException(status_code=400, detail="Send a photo, voice note or description")
     listing = await run_in_threadpool(ai.make_listing, text, image, image_type)
     product_id = db.create_draft(producer, text, listing)
+    db.set_extras(product_id, {"tip_ar": listing.get("tip_ar", ""), "tip_en": listing.get("tip_en", "")})
     if images:
         names = []
         for n, (data, kind) in enumerate(images):
@@ -316,6 +318,11 @@ async def api_publish(product_id: int, request: Request):
     fields["name_en"] = fields["name_en"] or fields["name_ar"]
     category = body.get("category")
     fields["category"] = category if category in ai.CATEGORIES else "other"
+    at_festival, delivers = body.get("at_festival", True) is not False, body.get("delivery") is True
+    if not (at_festival or delivers):
+        raise HTTPException(status_code=400, detail="Choose at the festival, delivery, or both")
+    avail = "both" if at_festival and delivers else ("delivery" if delivers else "festival")
+    story = " ".join(str(body.get("story") or "").split())[:400]
     price = body.get("price_aed")
     try:
         price = float(price) if price not in (None, "") else None
@@ -327,6 +334,11 @@ async def api_publish(product_id: int, request: Request):
     shop = " ".join(str(body.get("shop") or "").split())[:60]
     if not db.publish(product_id, producer, fields, contact, shop):
         raise HTTPException(status_code=404, detail="Listing not found")
+    extras = {"story": story or None, "avail": avail}
+    for key in ("tip_ar", "tip_en"):
+        if key in body:
+            extras[key] = str(body.get(key) or "").strip()[:200]
+    db.set_extras(product_id, extras)
     base = base_url() or str(request.base_url).rstrip("/")
     url = f"{base}/p/{product_id}"
     return {"id": product_id, "url": url, "poster": f"{url}/poster", "qr": f"/p/{product_id}/qr.png"}
@@ -347,10 +359,74 @@ async def api_hide(product_id: int, request: Request):
 
 
 @app.get("/", response_class=HTMLResponse)
-def home(category: str | None = None):
+def home(category: str | None = None, avail: str | None = None):
     if category not in ai.CATEGORIES:
         category = None
-    return pages.catalog(db.live_products(category), db.stats(), category, lambda x: db.seller_slug(x['producer']))
+    products = db.live_products(category)
+    if avail == "delivery":
+        products = [p for p in products if db.avail_of(p) in ("delivery", "both")]
+    else:
+        avail = None
+    return pages.catalog(products, db.stats(), category, lambda x: db.seller_slug(x['producer']),
+                         avail=avail, catalog_json=catalog_json())
+
+
+def catalog_json() -> list[dict]:
+    """Small public copy of all live products, for the assistant's offline fallback."""
+    keep = ("id", "name_ar", "name_en", "price_aed", "unit", "category", "shop", "description_ar", "description_en")
+    out = []
+    for p in db.live_products(None):
+        item = {k: p[k] for k in keep}
+        item["avail"], item["seller"] = db.avail_of(p), db.seller_slug(p["producer"])
+        photos = db.photo_list(p)
+        item["photo"] = photos[0] if photos else None
+        out.append(item)
+    return out
+
+
+@app.post("/api/ask")
+async def api_ask(q: str = Form(""), lang: str = Form("ar"), audio: UploadFile | None = File(None)):
+    """رفيج: the shopping assistant. Answers only from the souq's own products."""
+    question = (q or "").strip()[:500]
+    if audio is not None:
+        sound = await audio.read(MAX_AUDIO + 1)
+        if len(sound) > MAX_AUDIO:
+            raise HTTPException(status_code=413, detail="Voice note too long")
+        if sound:
+            question = f"{question} {await run_in_threadpool(ai.transcribe, sound, audio.content_type or 'audio/webm')}".strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Ask a question")
+    lang = "en" if lang == "en" else "ar"
+    products = catalog_json()
+    result = await run_in_threadpool(ai.ask, question, products, lang)
+    by_id = {p["id"]: p for p in products}
+    bundle = [by_id[i] for i in result["bundle_ids"] if i in by_id]
+    shown = [by_id[i] for i in dict.fromkeys(result["product_ids"] + result["bundle_ids"]) if i in by_id]
+    total = sum(p["price_aed"] or 0 for p in bundle)
+    return {"question": question, "answer": result["answer"], "source": result["source"], "products": shown,
+            "bundle": {"ids": [p["id"] for p in bundle], "total": int(total) if float(total).is_integer() else total}
+            if bundle else None}
+
+
+@app.get("/api/price-hint")
+def api_price_hint(category: str, exclude: int | None = None):
+    if category not in ai.CATEGORIES:
+        raise HTTPException(status_code=400, detail="Unknown category")
+    return db.price_hint(category, exclude)
+
+
+@app.post("/api/listing/{product_id}/rewrite")
+async def api_rewrite(product_id: int, request: Request):
+    body = await request.json()
+    producer = check_key(body.get("seller_key"))
+    p = db.get(product_id)
+    if p is None or p["producer"] != producer:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    style = body.get("style")
+    if style not in ai.STYLES:
+        raise HTTPException(status_code=400, detail="Unknown style")
+    listing = {k: str(body.get(k) or p[k] or "")[:400] for k in ("name_ar", "name_en", "description_ar", "description_en", "unit")}
+    return await run_in_threadpool(ai.rewrite, listing, style)
 
 
 def live_or_404(product_id: int):
@@ -364,7 +440,7 @@ def live_or_404(product_id: int):
 def product_page(product_id: int, src: str | None = None):
     p = live_or_404(product_id)
     db.bump(product_id, "scans" if src == "qr" else "views")
-    return pages.product(p, db.seller_slug(p["producer"]))
+    return pages.product(p, db.seller_slug(p["producer"]), catalog_json())
 
 
 @app.get("/s/{slug}", response_class=HTMLResponse)
@@ -375,11 +451,11 @@ def seller_page(slug: str, p: int | None = None):
     chosen = next((x for x in products if x["id"] == p), None)
     if chosen is not None:
         db.bump(chosen["id"], "views")
-    return pages.seller(slug, products, chosen)
+    return pages.seller(slug, products, chosen, catalog_json())
 
 
 @app.get("/p/{product_id}/order")
-def order(product_id: int, request: Request):
+def order(product_id: int, request: Request, qty: int = 1, mode: str = "", lang: str = "ar"):
     p = live_or_404(product_id)
     db.bump(product_id, "order_clicks")
     page_url = f"{base_url() or str(request.base_url).rstrip('/')}/p/{product_id}"
@@ -389,7 +465,10 @@ def order(product_id: int, request: Request):
             raise HTTPException(status_code=503, detail="Ordering is not available right now")
         target = f"https://t.me/{bot}?start=order_{product_id}"
     else:
-        target = pages.whatsapp_order_link(p["contact"] or p["producer"], p, page_url)
+        qty = min(max(qty, 1), 99)
+        mode = mode if mode in ("pickup", "delivery") else ("delivery" if db.avail_of(p) == "delivery" else "pickup")
+        target = pages.whatsapp_order_link(p["contact"] or p["producer"], p, page_url, qty, mode,
+                                           "en" if lang == "en" else "ar")
     return RedirectResponse(target, status_code=303)
 
 

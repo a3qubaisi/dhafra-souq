@@ -41,7 +41,8 @@ def connect():
     try:
         conn.executescript(SCHEMA)
         # added for the installable app: seller's WhatsApp number, and extra photos (JSON list)
-        for column in ("contact TEXT", "photos TEXT", "shop TEXT"):
+        for column in ("contact TEXT", "photos TEXT", "shop TEXT", "story TEXT", "tip_ar TEXT",
+                       "tip_en TEXT", "avail TEXT"):
             try:
                 conn.execute(f"ALTER TABLE products ADD COLUMN {column}")
             except sqlite3.OperationalError:
@@ -157,6 +158,39 @@ def publish(product_id: int, producer: str, fields: dict, contact: str, shop: st
             " AND status IN ('draft','live')",
             (*[fields[f] for f in FIELDS], contact, shop or None, product_id, producer))
         return cur.rowcount == 1
+
+
+EXTRAS = ("story", "tip_ar", "tip_en", "avail")
+AVAIL = ("festival", "delivery", "both")
+
+
+def set_extras(product_id: int, values: dict) -> None:
+    """Story of the farm/family, a quick usage tip, and when it can be ordered."""
+    keys = [k for k in EXTRAS if k in values]
+    if not keys:
+        return
+    with connect() as c:
+        c.execute(f"UPDATE products SET {', '.join(f'{k}=?' for k in keys)} WHERE id=?",
+                  (*[values[k] for k in keys], product_id))
+
+
+def avail_of(p) -> str:
+    value = p["avail"] if "avail" in p.keys() else None
+    return value if value in AVAIL else "festival"
+
+
+def price_hint(category: str, exclude_id: int | None = None) -> dict:
+    """Real prices of similar live products in the souq (facts, not advice)."""
+    with connect() as c:
+        rows = c.execute("SELECT price_aed FROM products WHERE status='live' AND category=? "
+                         "AND price_aed IS NOT NULL AND id != ?", (category, exclude_id or -1)).fetchall()
+    prices = sorted(r["price_aed"] for r in rows)
+    if len(prices) < 2:
+        return {"count": len(prices)}
+    mid = len(prices) // 2
+    median = prices[mid] if len(prices) % 2 else (prices[mid - 1] + prices[mid]) / 2
+    clean = lambda v: int(v) if float(v).is_integer() else round(v, 1)
+    return {"count": len(prices), "min": clean(prices[0]), "median": clean(median), "max": clean(prices[-1])}
 
 
 def seller_slug(producer: str) -> str:

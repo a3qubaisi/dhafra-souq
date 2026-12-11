@@ -43,9 +43,26 @@ SYSTEM_PROMPT = (
     "Reply with JSON only: {\"name_en\": short name, \"name_ar\": short Arabic name, "
     "\"description_en\": 1-2 sentences, \"description_ar\": the same in Arabic, "
     "\"price_aed\": number or null if no price was given, \"unit\": e.g. \"1 kg\" or \"\", "
-    f"\"category\": one of {list(CATEGORIES)}}}. "
-    "Never invent prices, health claims or awards that the seller did not state."
+    f"\"category\": one of {list(CATEGORIES)}, "
+    "\"tip_en\": one short sentence on when or how people usually enjoy or use this kind of "
+    "product (season, serving, care), \"tip_ar\": the same in Arabic}. "
+    "Never invent prices, health claims or awards that the seller did not state. "
+    "The tip is general knowledge about the product type, never a claim about this seller."
 )
+
+CAT_TIPS = {   # safe, general fallbacks when the AI is not available
+    "dates": ("يُقدَّم مع القهوة العربية، وموسم الرطب في الصيف.", "Served with Arabic coffee; fresh rutab season is summer."),
+    "honey": ("يُحفظ في مكان جاف بعيداً عن الحرارة.", "Keep it in a dry place away from heat."),
+    "perfume": ("البخور والعود لتطييب البيت والملابس واستقبال الضيوف.", "Oud and bakhoor perfume homes and clothes, especially for guests."),
+    "crafts": ("شغل يدوي، وكل قطعة تختلف شوي عن الثانية.", "Handmade, so every piece is a little different."),
+    "food": ("أطيب لين يُؤكل طازج.", "Best enjoyed fresh."),
+    "farm": ("طازج من المزرعة، والأفضل يُستخدم خلال أيام.", "Fresh from the farm; best used within a few days."),
+    "experience": ("احجز موعدك مسبقاً على الواتساب.", "Book your time ahead on WhatsApp."),
+    "other": ("", ""),
+}
+
+GIFT_WORDS = ["هدية", "هدايا", "بوكس", "صندوق", "gift", "box", "present", "hamper"]
+DELIVERY_WORDS = ["توصيل", "شحن", "بعد المهرجان", "البيت", "deliver", "shipping", "ship", "after the festival", "home"]
 
 
 def _client():
@@ -111,6 +128,8 @@ def rule_listing(text: str) -> dict:
         "price_aed": find_price(clean),
         "unit": "",
         "category": category,
+        "tip_ar": CAT_TIPS[category][0],
+        "tip_en": CAT_TIPS[category][1],
     }
 
 
@@ -122,6 +141,9 @@ def _clean(result: dict, text: str) -> dict:
         out[key] = str(value).strip()[:400] if value else base[key]
     out["category"] = result.get("category") if result.get("category") in CATEGORIES \
         else base["category"]
+    for key, i in (("tip_ar", 0), ("tip_en", 1)):
+        value = result.get(key)
+        out[key] = str(value).strip()[:200] if value else CAT_TIPS[out["category"]][i]
     price = result.get("price_aed")
     try:
         price = float(price) if price not in (None, "") else None
@@ -161,3 +183,149 @@ def make_listing(text: str, image: bytes | None = None,
     except Exception as exc:
         log.warning("AI listing failed, using rules: %s", exc)
         return rule_listing(text)
+
+
+# ---------------------------------------------------------------------------
+# Rewrite a description in a style the seller picks (same facts, new words).
+
+STYLES = {
+    "short": "Make it one short, punchy sentence.",
+    "heritage": "Tell it warmly with its Emirati heritage: where it comes from and how it is made, "
+                "using only what the text already says.",
+    "tourist": "Explain it simply for a foreign visitor who has never seen this product.",
+}
+
+
+def rewrite(listing: dict, style: str) -> dict:
+    client = _client()
+    keep = {"description_ar": listing.get("description_ar", ""), "description_en": listing.get("description_en", "")}
+    if client is None or style not in STYLES:
+        if style == "short":
+            for k, v in keep.items():
+                keep[k] = re.split(r"(?<=[.!؟?])\s", v.strip())[0] if v else v
+        return keep
+    prompt = ("Rewrite this product description. " + STYLES[style] + " Keep every fact (price, "
+              "quantity, origin) exactly; add no new facts, prices, health claims or awards. "
+              "Reply JSON only: {\"description_ar\": Arabic (Emirati-friendly), \"description_en\": English}.")
+    try:
+        resp = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), response_format={"type": "json_object"},
+            temperature=0.4,
+            messages=[{"role": "system", "content": prompt},
+                      {"role": "user", "content": json.dumps({k: listing.get(k, "") for k in
+                       ("name_ar", "name_en", "description_ar", "description_en", "unit")}, ensure_ascii=False)}])
+        out = json.loads(resp.choices[0].message.content or "{}")
+        return {k: (str(out.get(k)).strip()[:400] if out.get(k) else keep[k]) for k in keep}
+    except Exception as exc:
+        log.warning("Rewrite failed: %s", exc)
+        return keep
+
+
+# ---------------------------------------------------------------------------
+# "رفيج" — the shopping assistant. Answers only from the souq's own products.
+
+def _norm(text: str) -> str:
+    return (text or "").translate(ARABIC_DIGITS).lower()
+
+
+def _gift_box(pool: list[dict], score, limit: float) -> list[dict]:
+    """2-4 products from different categories within the budget: cheapest first, then upgrade."""
+    priced = [p for p in pool if p.get("price_aed")]
+    box, total = [], 0.0
+    for p in sorted(priced, key=lambda p: (p["price_aed"], -score(p))):
+        if len(box) < 4 and p.get("category") not in {b.get("category") for b in box} and total + p["price_aed"] <= limit:
+            box.append(p); total += p["price_aed"]
+    for i, item in enumerate(list(box)):          # use the budget better: pricier item, same category
+        for p in sorted(priced, key=lambda p: -p["price_aed"]):
+            if p.get("category") == item.get("category") and p not in box and p["price_aed"] > item["price_aed"] \
+                    and total - item["price_aed"] + p["price_aed"] <= limit:
+                total += p["price_aed"] - item["price_aed"]; box[i] = item = p
+                break
+    return box
+
+
+def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
+    """Works without AI or internet; the same logic runs in the browser for offline use."""
+    q = _norm(question)
+    m = re.search(r"(\d+(?:\.\d+)?)", q)
+    budget = float(m.group(1)) if m else None
+    gift = any(w in q for w in GIFT_WORDS)
+    delivery = any(w in q for w in DELIVERY_WORDS)
+    cats = [c for c, words in KEYWORDS.items() if any(w in q for w in words)]
+    tokens = [t for t in re.split(r"[^\w]+", q) if len(t) >= 3 and not t.isdigit()]
+
+    def score(p):
+        text = _norm(" ".join(str(p.get(k) or "") for k in ("name_ar", "name_en", "description_ar", "description_en", "shop")))
+        return (2 if p.get("category") in cats else 0) + sum(1 for t in tokens if t in text)
+
+    pool = [p for p in products if p.get("price_aed") is not None or not gift]
+    if delivery:
+        pool = [p for p in pool if p.get("avail") in ("delivery", "both")]
+    matched = [p for p in pool if score(p) > 0]
+    if cats or (matched and not gift):
+        pool = matched or pool
+    pool.sort(key=lambda p: (-score(p), p.get("price_aed") or 0))
+    ar = lang != "en"
+    if gift:
+        limit = budget or 300
+        box = _gift_box(pool, score, limit)
+        total = sum(p.get("price_aed") or 0 for p in box)
+        if not box:
+            cheapest = min((p["price_aed"] for p in pool if p.get("price_aed")), default=None)
+            msg = (f"ما لقيت بوكس داخل {limit:g} درهم. أرخص منتج بـ {cheapest:g} درهم." if ar else
+                   f"I couldn't fit a box within AED {limit:g}. The cheapest item is AED {cheapest:g}.") \
+                if cheapest else ("ما في منتجات بأسعار للحين." if ar else "No priced products yet.")
+            return {"answer": msg, "product_ids": [], "bundle_ids": []}
+        if len(box) == 1:
+            msg = (f"لقيت لك هدية وحدة ضمن ميزانيتك: {total:g} درهم من {limit:g}." if ar else
+                   f"I found one gift within your budget: AED {total:g} of {limit:g}.")
+        else:
+            msg = (f"جهزت لك بوكس هدية من {len(box)} منتجات من أقسام مختلفة، المجموع {total:g} درهم ضمن ميزانيتك {limit:g}."
+                   if ar else f"Here's a gift box of {len(box)} items from different sections: AED {total:g}, within your AED {limit:g}.")
+        return {"answer": msg, "product_ids": [p["id"] for p in box], "bundle_ids": [p["id"] for p in box]}
+    if budget is not None:
+        pool = [p for p in pool if p.get("price_aed") is None or p["price_aed"] <= budget]
+    picks = pool[:5]
+    if not picks:
+        return {"answer": "ما لقيت شي يطابق طلبك. جرّب كلمة ثانية أو تصفّح الأقسام." if ar else
+                "I couldn't find a match. Try another word or browse the categories.",
+                "product_ids": [], "bundle_ids": []}
+    extra = (" وكلها توصلك بعد المهرجان." if ar else " All can be delivered after the festival.") if delivery else ""
+    msg = (f"لقيت لك {len(picks)} منتجات تناسب طلبك.{extra}" if ar else f"I found {len(picks)} products for you.{extra}")
+    return {"answer": msg, "product_ids": [p["id"] for p in picks], "bundle_ids": []}
+
+
+ASK_PROMPT = (
+    "You are Rafeej (رفيج), the friendly shopping assistant of Dhafra Souq, a heritage market in Al Dhafra, UAE. "
+    "Answer in {lang}; if Arabic, use warm, simple Emirati dialect. Use ONLY the products in the catalog "
+    "JSON (never invent products, prices, sellers, opening hours or events). Keep answers under 60 words. "
+    "For a gift box, choose 2-4 products from different categories whose prices add up to no more than "
+    "the visitor's budget. If something isn't in the catalog, say so kindly. "
+    "Reply JSON only: {{\"answer\": text, \"product_ids\": [ids to show], \"bundle_ids\": [ids in the gift box, or []]}}."
+)
+
+
+def ask(question: str, products: list[dict], lang: str = "ar") -> dict:
+    client = _client()
+    if client is None or not products:
+        return {**ask_rules(question, products, lang), "source": "rules"}
+    catalog = [{k: p.get(k) for k in ("id", "name_ar", "name_en", "price_aed", "unit", "category", "avail", "shop")}
+               | {"about": (p.get("description_en") or "")[:120]} for p in products[:80]]
+    try:
+        resp = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), response_format={"type": "json_object"},
+            temperature=0.3,
+            messages=[{"role": "system", "content": ASK_PROMPT.format(lang="English" if lang == "en" else "Arabic")},
+                      {"role": "user", "content": "Catalog: " + json.dumps(catalog, ensure_ascii=False)
+                       + "\n\nVisitor: " + question[:500]}])
+        out = json.loads(resp.choices[0].message.content or "{}")
+        ids = {p["id"] for p in products}
+        clean = lambda xs: [int(x) for x in (xs or []) if str(x).isdigit() and int(x) in ids][:6]
+        answer = str(out.get("answer") or "").strip()[:600]
+        if not answer:
+            raise ValueError("empty answer")
+        return {"answer": answer, "product_ids": clean(out.get("product_ids")),
+                "bundle_ids": clean(out.get("bundle_ids")), "source": "ai"}
+    except Exception as exc:
+        log.warning("Ask failed, using rules: %s", exc)
+        return {**ask_rules(question, products, lang), "source": "rules"}

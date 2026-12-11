@@ -27,6 +27,9 @@ SELL_HTML = """<!DOCTYPE html>
   main { max-width:520px; margin:0 auto; padding:14px; }
   .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; }
   .card h2 { margin:0 0 8px; font-size:16px; }
+  .styles { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:13px; color:var(--muted); }
+  .styles button { font:inherit; font-size:13px; border:1px solid #d9cbb2; background:#fff; border-radius:14px; padding:5px 12px; cursor:pointer; }
+  .phint { font-size:13px; color:var(--palm); margin:6px 0 0; }
   .hdr { display:flex; gap:8px; align-items:center; } .hdr .lang { color:#fff; padding:6px 12px; font-size:13px; }
   .big { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:2px dashed #c9a77c;
          border-radius:12px; background:#fffaf2; color:var(--date); font-size:17px; padding:16px; cursor:pointer;
@@ -126,9 +129,24 @@ SELL_HTML = """<!DOCTYPE html>
         <div><label class="f">{{السعر (درهم)|Price (AED)}}</label><input type="number" id="price_aed" min="0" step="0.5" inputmode="decimal"></div>
         <div><label class="f">{{الوحدة|Unit}}</label><input type="text" id="unit" placeholder="1 kg"></div>
       </div>
+      <p class="phint" id="priceHint"></p>
       <label class="f">{{الفئة|Category}}</label><select id="category"></select>
       <label class="f">{{الوصف بالعربي|Description (Arabic)}}</label><textarea id="description_ar"></textarea>
       <label class="f">{{الوصف بالإنجليزي|Description (English)}}</label><textarea id="description_en" class="ltr"></textarea>
+      <div class="styles"><span>✨ {{خل الذكاء الاصطناعي يعيد كتابة الوصف:|Let AI rewrite the description:}}</span>
+        <button type="button" data-style="short">{{قصير|Short}}</button>
+        <button type="button" data-style="heritage">{{تراثي|Heritage}}</button>
+        <button type="button" data-style="tourist">{{للسياح|For tourists}}</button></div>
+      <label class="f">💡 {{معلومة سريعة (الموسم أو الاستخدام)|Quick tip (season or use)}}</label>
+      <input type="text" id="tip_ar" maxlength="200">
+      <input type="text" id="tip_en" class="ltr" maxlength="200" style="margin-top:6px">
+    </div>
+    <div class="card">
+      <h2>{{متى يقدر الزبون يطلب؟|When can customers order?}}</h2>
+      <label class="check"><input type="checkbox" id="at_festival" checked><span>🏕️ {{متوفر في بسطتي وقت المهرجان|Available at my stall during the festival}}</span></label>
+      <label class="check"><input type="checkbox" id="delivery"><span>🚚 {{أوصّله بعد المهرجان (طلب على الواتساب)|I deliver after the festival (order on WhatsApp)}}</span></label>
+      <label class="f">🏡 {{قصتك (اختياري): عن مزرعتك أو أسرتك، بكلامك|Your story (optional): about your farm or family, in your words}}</label>
+      <textarea id="story" maxlength="400" data-ph-ar="مثال: مزرعتنا في ليوا من أيام الوالد، ونقطف الرطب بأيدينا كل صبح" data-ph-en="e.g. Our farm in Liwa has been in the family for generations; we pick the dates by hand"></textarea>
     </div>
     <div class="card">
       <h2>{{٤. محلك ورقم واتساب|4. Your shop and WhatsApp number}}</h2>
@@ -166,7 +184,7 @@ SELL_HTML = """<!DOCTYPE html>
 <script>
 const CATS = """ + _CATS + """;
 const $ = id => document.getElementById(id);
-const FIELDS = ["name_ar","name_en","price_aed","unit","category","description_ar","description_en"];
+const FIELDS = ["name_ar","name_en","price_aed","unit","category","description_ar","description_en","tip_ar","tip_en"];
 function store(k, f) { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch (e) { return f; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 let key = store("souq_key", null);
@@ -237,21 +255,49 @@ $("make").addEventListener("click", async () => {
     const r = await fetch("/api/listing", {method: "POST", body: fd}); if (!r.ok) throw 0;
     const d = await r.json(); draftId = d.id;
     for (const f of FIELDS) $(f).value = d[f] ?? "";
-    $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); ready2(); scrollTo(0, 0);
+    $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); ready2(); priceHint(); scrollTo(0, 0);
   } catch (e) { alert(T("لم ينجح، حاول مرة أخرى", "Didn't work, please try again")); }
   $("make").disabled = false; $("make").textContent = "✨ " + T("اكتب إعلاني بالذكاء الاصطناعي", "Create my listing with AI");
 });
+// Real prices of similar products in the souq (facts, not advice).
+async function priceHint() {
+  const box = $("priceHint"); box.textContent = "";
+  try {
+    const h = await (await fetch(`/api/price-hint?category=${encodeURIComponent($("category").value)}&exclude=${draftId || 0}`)).json();
+    if (h.count >= 2) box.textContent = T(`💡 أسعار منتجات مشابهة في السوق: من ${h.min} إلى ${h.max} درهم، والمتوسط ${h.median}.`,
+      `💡 Similar products in the souq: AED ${h.min} to ${h.max}, median ${h.median}.`);
+    else box.textContent = T("💡 ما في منتجات مشابهة كفاية في السوق عشان نقارن السعر.", "💡 Not enough similar products in the souq to compare prices yet.");
+  } catch (e) {}
+}
+$("category").addEventListener("change", priceHint);
+document.querySelectorAll("[data-style]").forEach(b => b.addEventListener("click", async () => {
+  const all = document.querySelectorAll("[data-style]"); all.forEach(x => x.disabled = true);
+  const old = b.innerHTML; b.textContent = "⏳";
+  try {
+    const body = {seller_key: key, style: b.dataset.style};
+    for (const f of ["name_ar", "name_en", "description_ar", "description_en", "unit"]) body[f] = $(f).value;
+    const r = await fetch(`/api/listing/${draftId}/rewrite`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) throw 0;
+    const d = await r.json(); $("description_ar").value = d.description_ar; $("description_en").value = d.description_en;
+  } catch (e) { alert(T("ما قدرنا نعيد الكتابة، حاول مرة ثانية", "Couldn't rewrite, please try again")); }
+  b.innerHTML = old; all.forEach(x => x.disabled = false);
+}));
+$("story").value = store("souq_story", "");
+$("delivery").checked = store("souq_delivery", false) === true;
+
 $("back").addEventListener("click", () => { $("step2").classList.add("hidden"); $("step1").classList.remove("hidden"); });
 
 $("publish").addEventListener("click", async () => {
   $("publish").disabled = true;
-  const body = {seller_key: key, whatsapp: $("whatsapp").value, consent: $("consent").checked, shop: $("shop").value};
+  const body = {seller_key: key, whatsapp: $("whatsapp").value, consent: $("consent").checked, shop: $("shop").value,
+                at_festival: $("at_festival").checked, delivery: $("delivery").checked, story: $("story").value};
   for (const f of FIELDS) body[f] = $(f).value;
   body.price_aed = body.price_aed === "" ? null : Number(body.price_aed);
   try {
     const r = await fetch(`/api/listing/${draftId}/publish`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error((await r.json()).detail || "");
-    const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value); lastUrl = d.url;
+    const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value);
+    save("souq_story", $("story").value); save("souq_delivery", $("delivery").checked); lastUrl = d.url;
     $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
     $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
   } catch (e) { alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
