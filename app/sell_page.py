@@ -27,6 +27,7 @@ SELL_HTML = """<!DOCTYPE html>
   main { max-width:520px; margin:0 auto; padding:14px; }
   .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; }
   .card h2 { margin:0 0 8px; font-size:16px; }
+  button { color:var(--ink); }
   .styles { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:13px; color:var(--muted); }
   .styles button { font:inherit; font-size:13px; border:1px solid #d9cbb2; background:#fff; border-radius:14px; padding:5px 12px; cursor:pointer; }
   .phint { font-size:13px; color:var(--palm); margin:6px 0 0; }

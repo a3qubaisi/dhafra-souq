@@ -161,6 +161,7 @@ STORE_STYLE = """
   .tile .cap em svg { flex:0 0 auto; }
   .tile.current { outline:3px solid var(--palm); outline-offset:2px; }
   .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  button { color:var(--ink); }
   .tbadge { position:absolute; top:16px; inset-inline-end:16px; background:rgba(255,255,255,.94); color:#6b5a48;
             font-size:12px; font-weight:600; padding:3px 10px; border-radius:12px; border:1px solid #eadfcb; z-index:1; }
   .tbadge.del { color:var(--palm); }
@@ -321,12 +322,6 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
         + assistant_ui.hero_box() +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
-        '<section class="after reveal"><div>'
-        f'<b>🏕️ {L("في المهرجان", "At the festival")}</b>'
-        f'<span>{L("زور البسطة واستلم منتجك بيدك.", "Visit the stall and take it home.")}</span></div><div>'
-        f'<b>🚚 {L("بعد المهرجان", "After the festival")}</b>'
-        f'<span>{L("المنتجات اللي عليها 🚚 تقدر تطلبها على الواتساب وتوصلك لين البيت.", "Products marked 🚚 can be ordered on WhatsApp and delivered home.")}</span>'
-        f'<a href="/?avail=delivery#shop">{L("شوف المنتجات ›", "See products ›")}</a></div></section>'
         f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{grid}</section>'
         + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     return page("سوق الظفرة", body, STORE_STYLE, "Dhafra Souq")
