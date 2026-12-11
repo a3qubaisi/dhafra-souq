@@ -454,3 +454,13 @@ def test_no_festival_wording_anywhere(client):
     for u in pages:
         text = client.get(u).text
         assert "مهرجان" not in text and "festival" not in text.lower().replace('"festival"', ""), u
+
+
+def test_ai_support_sections_follow_categories_and_no_chips(client, monkeypatch):
+    from app import ai
+    home = client.get("/").text
+    assert "AI Support" in home and "data-q-ar" not in home and 'class="ask-chips' not in home
+    assert '"sections"' in home and "webkitSpeechRecognition" in home and 'id="voiceMode"' in home
+    # a new section added by the owner is understood by its own name, with no extra keyword list
+    monkeypatch.setitem(ai.CATEGORIES, "coffee_new", ("Arabic coffee", "قهوة عربية"))
+    assert "عربية" in ai.search_words()["coffee_new"]

@@ -35,6 +35,27 @@ KEYWORDS = {
              "لقيمات", "خبز", "رقاق", "هريس", "حلويات", "قهوة", "بلاليط"],
 }
 
+
+
+def search_words() -> dict[str, list[str]]:
+    """Words that point to each section. Every section in CATEGORIES is included automatically,
+    so a new section the owner adds is understood by the assistant by its own name."""
+    out = {}
+    for cat, (en, ar) in CATEGORIES.items():
+        if cat == "other":
+            continue
+        words = list(KEYWORDS.get(cat, []))
+        for name in (en, ar):
+            for w in re.split(r"[\s&،,/]+| و", name.lower()):
+                w = w.strip()
+                if w.startswith("و") and len(w) > 3:
+                    w = w[1:]
+                if len(w) >= 3 and w != "and" and w not in words:
+                    words.append(w)
+        out[cat] = words
+    return out
+
+
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 SYSTEM_PROMPT = (
@@ -251,7 +272,7 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
     budget = float(m.group(1)) if m else None
     gift = any(w in q for w in GIFT_WORDS)
     delivery = any(w in q for w in DELIVERY_WORDS)
-    cats = [c for c, words in KEYWORDS.items() if any(w in q for w in words)]
+    cats = [c for c, words in search_words().items() if any(w in q for w in words)]
     tokens = [t for t in re.split(r"[^\w]+", q) if len(t) >= 3 and not t.isdigit()]
 
     def score(p):

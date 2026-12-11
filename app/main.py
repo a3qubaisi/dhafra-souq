@@ -387,7 +387,7 @@ def catalog_json() -> list[dict]:
 
 @app.post("/api/ask")
 async def api_ask(q: str = Form(""), lang: str = Form("ar"), audio: UploadFile | None = File(None)):
-    """رفيج: the shopping assistant. Answers only from the souq's own products."""
+    """AI Support: the shopping assistant. Answers only from the souq's own products."""
     question = (q or "").strip()[:500]
     if audio is not None:
         sound = await audio.read(MAX_AUDIO + 1)

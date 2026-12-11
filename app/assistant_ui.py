@@ -6,7 +6,7 @@ over a small copy of the catalog embedded in the page.
 """
 import json
 
-from .ai import DELIVERY_WORDS, GIFT_WORDS, KEYWORDS
+from .ai import CATEGORIES, DELIVERY_WORDS, GIFT_WORDS, search_words
 from .i18n import L
 
 STYLE = """
@@ -19,9 +19,6 @@ STYLE = """
   .ask-go { background:var(--palm); color:#fff; }
   .ask-mic { background:#fff; border:1px solid #d9cbb2 !important; font-size:18px; }
   .ask-mic.rec { background:#c0392b; color:#fff; }
-  .ask-chips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 6px; }
-  .ask-chips button { font:inherit; font-size:13px; border:1px solid #d9cbb2; background:#fff; border-radius:16px;
-                      padding:6px 12px; cursor:pointer; color:var(--ink); }
   .fab { position:fixed; right:18px; bottom:20px; z-index:30; width:62px; height:62px; border-radius:50%;
          cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;
          border:3px solid transparent; box-shadow:0 8px 22px rgba(60,30,10,.22);
@@ -34,7 +31,9 @@ STYLE = """
   .sheet-bg { position:fixed; inset:0; background:rgba(20,10,5,.35); z-index:40; display:none; }
   .sheet { position:fixed; z-index:41; inset:auto 0 0 0; max-height:86vh; overflow:auto; background:var(--sand);
            border-radius:22px 22px 0 0; padding:16px 16px 24px; display:none; box-shadow:0 -10px 30px rgba(0,0,0,.15); }
-  .sheet.open, .sheet-bg.open { display:block; }
+  .sheet-bg.open { display:block; }
+  .sheet.open { display:flex; flex-direction:column; min-height:62vh; }
+  #askLog { flex:1; }
   .sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
   .sheet-head b { font-size:17px; color:var(--ink); display:block; }
   .sheet-head small { color:var(--muted); font-size:12px; }
@@ -45,6 +44,36 @@ STYLE = """
   .hello h4.tw i { display:inline-block; width:2px; height:.9em; background:#b8863b; margin-inline-start:3px;
                    vertical-align:-.1em; animation:blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity:0; } }
+  .voice { position:fixed; inset:0; z-index:60; background:#0d0a07; color:#f4ead8; display:none;
+           flex-direction:column; align-items:center; justify-content:center; padding:24px 18px 28px; }
+  .voice.on { display:flex; }
+  html.voice-on body { overflow:hidden; }
+  .orb-wrap { flex:1; display:flex; align-items:center; justify-content:center; width:100%; }
+  .orb { position:relative; width:min(46vw, 230px); aspect-ratio:1; border-radius:50%; overflow:hidden;
+         background:linear-gradient(160deg, #9c6a2a 0%, #c4914a 42%, #fff8ea 56%, #e6c891 74%, #d1a965 100%);
+         box-shadow:0 0 60px rgba(216,176,110,.25); transition:transform .4s ease; }
+  .orb i, .orb b { position:absolute; inset:-30%; border-radius:45%; filter:blur(18px); opacity:.75; }
+  .orb i { background:radial-gradient(circle at 35% 30%, #c18f45 0 30%, transparent 55%); animation:drift 9s linear infinite; }
+  .orb b { background:radial-gradient(circle at 65% 70%, #fff8ea 0 22%, transparent 50%); animation:drift 13s linear infinite reverse; }
+  @keyframes drift { to { transform:rotate(360deg); } }
+  @keyframes breathe { 0%,100% { transform:scale(1); } 50% { transform:scale(1.08); } }
+  @keyframes think { 0%,100% { transform:scale(.94); } 50% { transform:scale(1); } }
+  .voice[data-state=listening] .orb { animation:breathe 1.6s ease-in-out infinite; }
+  .voice[data-state=listening] .orb i { animation-duration:3s; }
+  .voice[data-state=thinking] .orb { animation:think .9s ease-in-out infinite; }
+  .voice[data-state=thinking] .orb i, .voice[data-state=thinking] .orb b { animation-duration:1.6s; }
+  .vcap { min-height:3.2em; max-width:560px; text-align:center; font-size:17px; line-height:1.6; margin:0 0 18px; color:#efe2c8; }
+  .vbar { display:flex; gap:10px; align-items:center; width:100%; max-width:560px; }
+  .vpill { flex:1; display:flex; align-items:center; background:#26201a; border:1px solid #3a3027; border-radius:30px; padding:4px 6px 4px 16px; min-width:0; }
+  html[dir=rtl] .vpill { padding:4px 16px 4px 6px; }
+  .vpill input { flex:1; min-width:0; background:none; border:0; color:#f4ead8; font:inherit; font-size:16px; padding:12px 0; outline:none; }
+  .vpill input::placeholder { color:#9b8c78; }
+  .vpill button { border:0; width:38px; height:38px; border-radius:50%; background:#d8b06e; color:#1b140d; font-size:18px; font-weight:700; cursor:pointer; }
+  .vbtn { flex:0 0 auto; width:56px; height:56px; border-radius:50%; border:1px solid #3a3027; background:#26201a; color:#f4ead8;
+          display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:20px; }
+  .vbtn svg { width:24px; height:24px; }
+  .vbtn .slash { display:none; } .vbtn.off .slash { display:inline; }
+  .vbtn.vx { background:#f6f0e6; color:#1b140d; border-color:#f6f0e6; }
   .sheet-head button { border:0; background:none; font-size:22px; cursor:pointer; }
   .msg { border-radius:16px; padding:11px 14px; margin:8px 0; line-height:1.6; max-width:92%; }
   .msg.me { background:#e7efdc; margin-inline-start:auto; }
@@ -66,9 +95,10 @@ STYLE = """
 """
 
 
-CHIPS = [("🎁 بوكس هدية بـ 300 درهم", "🎁 Gift box for AED 300", "أبا بوكس هدية بـ 300 درهم", "A gift box for 300 AED"),
-         ("🍯 وين ألقى عسل سدر؟", "🍯 Where's Sidr honey?", "وين ألقى عسل سدر؟", "Where can I find Sidr honey?"),
-         ("🚚 شو فيه توصيل للبيت؟", "🚚 Home delivery?", "شو المنتجات اللي فيها توصيل للبيت؟", "Which products offer home delivery?")]
+MIC = ('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" '
+       'stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" '
+       'stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="slash" d="M4 4l16 16" '
+       'stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>')
 
 BUBBLE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8'
           'a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.4c-.5.4-1.3 0-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z" fill="none" '
@@ -78,7 +108,9 @@ BUBBLE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0
 
 def widget(catalog: list[dict]) -> str:
     """Floating button + answer sheet + the script. `catalog` feeds the on-device fallback."""
-    data = json.dumps({"products": catalog, "keywords": KEYWORDS, "gift": GIFT_WORDS,
+    used = {p.get("category") for p in catalog}
+    sections = [{"id": c, "en": en, "ar": ar} for c, (en, ar) in CATEGORIES.items() if c in used and c != "other"]
+    data = json.dumps({"products": catalog, "sections": sections, "keywords": search_words(), "gift": GIFT_WORDS,
                        "delivery": DELIVERY_WORDS}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return (
         STYLE
@@ -89,13 +121,18 @@ def widget(catalog: list[dict]) -> str:
         '<button type="button" data-close-ask aria-label="Close">×</button></div>'
         f'<div class="hello"><p>{L("مرحبا!", "Hello!")}</p>'
         f'<h4>{L("أقدر أساعدك في", "How can I help you with")}</h4><h4 class="tw" aria-live="polite"><span></span><i></i></h4></div>'
-        '<div class="ask-chips">' + "".join(
-            f'<button type="button" data-q-ar="{qa}" data-q-en="{qe}">{L(a, e)}</button>' for a, e, qa, qe in CHIPS)
-        + '</div><div id="askLog"></div>'
+        '<div id="askLog"></div>'
         '<form class="ask-row" data-ask-form><input name="q" autocomplete="off" '
         'data-ph-ar="اكتب رسالتك…" data-ph-en="Type a message…">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form></section>'
+        '<div class="voice" id="voiceMode" data-state="idle" role="dialog" aria-label="AI Support voice">'
+        '<div class="orb-wrap"><div class="orb"><i></i><b></b></div></div>'
+        '<p class="vcap" aria-live="polite"></p>'
+        '<div class="vbar"><form class="vpill"><input autocomplete="off" '
+        'data-ph-ar="اسأل AI Support…" data-ph-en="Ask AI Support…"><button aria-label="Send">↑</button></form>'
+        f'<button type="button" class="vbtn" data-vmute aria-label="Mic">{MIC}</button>'
+        '<button type="button" class="vbtn vx" data-vclose aria-label="Close">✕</button></div></div>'
         f'<script type="application/json" id="souq-data">{data}</script>'
         + SCRIPT)
 
@@ -112,6 +149,10 @@ SCRIPT = r"""<script>
     var i = 0, k = 0, del = false;
     function names() {
       var seen = {}, out = [];
+      (D.sections || []).forEach(function (c) {
+        var n = lang() === 'en' ? c.en : c.ar;
+        if (n && !seen[n]) { seen[n] = 1; out.push(n); }
+      });
       (D.products || []).forEach(function (p) {
         var n = lang() === 'en' ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en);
         if (n && !seen[n]) { seen[n] = 1; out.push(n); }
@@ -236,11 +277,12 @@ SCRIPT = r"""<script>
       if (!r.ok) throw new Error(await r.text());
       var res = await r.json(); wait.remove();
       if (audio && res.question) say('me', '🎙️ ' + res.question);
-      show(res, false);
+      show(res, false); return res;
     } catch (e) {
       wait.remove();
-      if (audio) { say('bot', lang() === 'en' ? 'Voice needs internet — please type your question.' : 'الصوت يحتاج إنترنت، اكتب سؤالك لو سمحت.'); return; }
-      show(localAsk(q), true);
+      if (audio) { var miss = lang() === 'en' ? "I couldn't hear that clearly — please try again or type your question." : 'ما وضح الصوت، جرّب مرة ثانية أو اكتب سؤالك.';
+                   say('bot', miss); return {answer: miss, products: []}; }
+      var loc = localAsk(q); show(loc, true); return loc;
     }
   }
 
@@ -249,25 +291,109 @@ SCRIPT = r"""<script>
       e.preventDefault(); var i = f.querySelector('input'), q = i.value.trim(); if (!q) return; i.value = ''; ask(q);
     });
   });
-  document.querySelectorAll('[data-q-ar]').forEach(function (b) {
-    b.onclick = function () { ask(lang() === 'en' ? b.getAttribute('data-q-en') : b.getAttribute('data-q-ar')); };
-  });
-  var rec = null, chunks = [];
-  document.querySelectorAll('[data-mic]').forEach(function (b) {
-    b.onclick = async function () {
-      if (rec && rec.state === 'recording') { rec.stop(); return; }
-      try {
-        var stream = await navigator.mediaDevices.getUserMedia({audio: true});
-        rec = new MediaRecorder(stream); chunks = [];
-        rec.ondataavailable = function (e) { chunks.push(e.data); };
-        rec.onstop = function () {
-          stream.getTracks().forEach(function (t) { t.stop(); });
-          document.querySelectorAll('[data-mic]').forEach(function (x) { x.classList.remove('rec'); x.textContent = '🎙️'; });
-          ask('', new Blob(chunks, {type: rec.mimeType || 'audio/webm'}));
-        };
-        rec.start(); document.querySelectorAll('[data-mic]').forEach(function (x) { x.classList.add('rec'); x.textContent = '⏹️'; });
-      } catch (e) { alert(lang() === 'en' ? 'Microphone not available' : 'المايك غير متاح'); }
+  // ---- Voice mode: full-screen orb. Listens with the browser's speech-to-text,
+  // falls back to a recorded voice note sent to the server, answers out loud.
+  var V = document.getElementById('voiceMode'), vcap = V.querySelector('.vcap'), vmute = V.querySelector('[data-vmute]');
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var sr = null, heard = '', rec = null, chunks = [], vOn = false;
+  function T2(ar, en) { return lang() === 'en' ? en : ar; }
+  function vState(st, text) {
+    V.setAttribute('data-state', st);
+    if (text !== undefined) vcap.textContent = text;
+    vmute.classList.toggle('off', st !== 'listening');
+  }
+  function canRecord() {
+    return location.protocol !== 'file:' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
+  }
+  function speak(text) {
+    if (!window.speechSynthesis || !text) return;
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text); u.lang = lang() === 'en' ? 'en-US' : 'ar-AE'; u.rate = 1.02;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  async function answer(q, audio) {
+    vState('thinking', q ? '“' + q + '”' : T2('لحظة…', 'Thinking…'));
+    var res = await ask(q, audio);
+    if (!vOn) return;
+    var n = (res && res.products) ? res.products.length : 0;
+    var txt = (res && res.answer) || '';
+    vState('answer', txt + (n ? T2('  ← سكّر وشوف المنتجات', '  ← close to see the products') : ''));
+    speak(txt);
+  }
+  async function record() {
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      rec = new MediaRecorder(stream); chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); }); var r = rec; rec = null;
+        if (!vOn) return;
+        if (!chunks.length) return vState('idle', T2('ما سمعت شي، اضغط المايك وجرّب مرة ثانية.', "I didn't catch that — tap the mic and try again."));
+        answer('', new Blob(chunks, {type: r.mimeType || 'audio/webm'}));
+      };
+      rec.start(); vState('listening', T2('أسمعك… اضغط المايك لما تخلص', 'Listening… tap the mic when you are done'));
+      setTimeout(function () { if (rec && rec.state === 'recording') rec.stop(); }, 15000);
+    } catch (e) {
+      vState('idle', T2('اسمح للموقع يستخدم المايك من إعدادات المتصفح، أو اكتب سؤالك تحت.', 'Allow the microphone in your browser settings, or type below.'));
+    }
+  }
+  function listen() {
+    if (!SR) {
+      if (canRecord()) return record();
+      return vState('idle', T2('متصفحك ما يدعم الصوت، اكتب سؤالك تحت.', "Your browser doesn't support voice — type below."));
+    }
+    var me = sr = new SR(); heard = '';
+    sr.lang = lang() === 'en' ? 'en-US' : 'ar-AE';
+    sr.interimResults = true; sr.continuous = false; sr.maxAlternatives = 1;
+    sr.onresult = function (e) {
+      if (sr !== me) return;
+      heard = Array.prototype.map.call(e.results, function (r) { return r[0].transcript; }).join(' ').trim();
+      if (heard) vcap.textContent = heard;
     };
+    sr.onerror = function (e) {
+      if (sr !== me) return;
+      var why = e.error; sr = null; heard = '';
+      if ((why === 'not-allowed' || why === 'service-not-allowed' || why === 'network') && canRecord()) return record();
+      if (why === 'not-allowed' || why === 'service-not-allowed')
+        return vState('idle', T2('اسمح للموقع يستخدم المايك من إعدادات المتصفح، أو اكتب سؤالك تحت.', 'Allow the microphone in your browser settings, or type below.'));
+      if (why === 'aborted') return;
+      vState('idle', T2('ما سمعت شي، اضغط المايك وجرّب مرة ثانية.', "I didn't catch that — tap the mic and try again."));
+    };
+    sr.onend = function () {
+      if (sr !== me) return;
+      sr = null;
+      if (!vOn) return;
+      if (heard) answer(heard); else if (V.getAttribute('data-state') === 'listening')
+        vState('idle', T2('ما سمعت شي، اضغط المايك وجرّب مرة ثانية.', "I didn't catch that — tap the mic and try again."));
+    };
+    try { sr.start(); vState('listening', T2('أسمعك…', 'Listening…')); }
+    catch (e) { sr = null; if (canRecord()) record(); else vState('idle', T2('الصوت ما اشتغل، اكتب سؤالك تحت.', "Voice didn't start — type below.")); }
+  }
+  function stopListening() {
+    if (sr) { var x = sr; heard = heard || ''; x.stop(); }
+    if (rec && rec.state === 'recording') rec.stop();
+  }
+  function openVoice() {
+    vOn = true; V.classList.add('on'); document.documentElement.classList.add('voice-on');
+    vState('idle', T2('اضغط المايك وتكلم', 'Tap the mic and speak')); listen();
+  }
+  function closeVoice() {
+    vOn = false; if (sr) { try { sr.abort(); } catch (e) {} sr = null; }
+    if (rec && rec.state === 'recording') rec.stop();
+    if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
+    V.classList.remove('on'); document.documentElement.classList.remove('voice-on'); open();
+  }
+  document.querySelectorAll('[data-mic]').forEach(function (b) { b.onclick = function () { open(); openVoice(); }; });
+  vmute.onclick = function () {
+    if (sr || (rec && rec.state === 'recording')) stopListening(); else { if (window.speechSynthesis) speechSynthesis.cancel(); listen(); }
+  };
+  V.querySelector('[data-vclose]').onclick = closeVoice;
+  V.querySelector('form').addEventListener('submit', function (e) {
+    e.preventDefault(); var i = this.querySelector('input'), q = i.value.trim(); if (!q) return;
+    i.value = ''; if (sr) { try { sr.abort(); } catch (x) {} sr = null; } answer(q);
   });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && vOn) closeVoice(); });
 })();
 </script>"""
