@@ -243,7 +243,7 @@ def rewrite(listing: dict, style: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# "رفيج" — the shopping assistant. Answers only from the souq's own products.
+# AI Support — the shopping assistant. Answers only from the souq's own products.
 
 def _norm(text: str) -> str:
     return (text or "").translate(ARABIC_DIGITS).lower()
@@ -287,6 +287,10 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
         pool = matched or pool
     pool.sort(key=lambda p: (-score(p), p.get("price_aed") or 0))
     ar = lang != "en"
+    if not gift:
+        about = date_answer(question, products, ar)
+        if about:
+            return about
     if gift:
         limit = budget or 300
         box = _gift_box(pool, score, limit)
@@ -312,12 +316,49 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
                 "I couldn't find a match. Try another word or browse the categories.",
                 "product_ids": [], "bundle_ids": []}
     extra = (" وكلها فيها توصيل للبيت." if ar else " All offer home delivery.") if delivery else ""
-    msg = (f"لقيت لك {len(picks)} منتجات تناسب طلبك.{extra}" if ar else f"I found {len(picks)} products for you.{extra}")
+    if len(picks) == 1:
+        msg = (f"لقيت لك منتج واحد يناسب طلبك.{extra}" if ar else f"I found one product for you.{extra}")
+    else:
+        msg = (f"لقيت لك {len(picks)} منتجات تناسب طلبك.{extra}" if ar else f"I found {len(picks)} products for you.{extra}")
     return {"answer": msg, "product_ids": [p["id"] for p in picks], "bundle_ids": []}
 
 
+VARIETY_LIST_WORDS = ["اصناف التمور", "أصناف التمور", "انواع التمور", "أنواع التمور", "اصناف التمر", "أصناف التمر",
+                      "انواع التمر", "أنواع التمر", "date varieties", "types of dates", "kinds of dates", "dates varieties"]
+
+
+def date_answer(question: str, products: list[dict], ar: bool):
+    """Answers about the date varieties of Al Dhafra, with the sellers' matching products."""
+    from . import dates
+    q = _norm(question)
+    dated = [p for p in products if p.get("category") == "dates"]
+    if any(_norm(w) in q for w in VARIETY_LIST_WORDS):
+        names = "، ".join(f"{a} ({len([v for v in dates.VARIETIES if v[3] == k])})" for k, (a, e, i) in dates.TYPES.items()) if ar \
+            else ", ".join(f"{e} ({len([v for v in dates.VARIETIES if v[3] == k])})" for k, (a, e, i) in dates.TYPES.items())
+        msg = (f"تمور الظفرة {len(dates.VARIETIES)} صنف في 4 أقسام: {names}. اسألني عن أي صنف، مثلاً: شو هو الخنيزي؟"
+               if ar else f"Al Dhafra has {len(dates.VARIETIES)} date varieties in 4 groups: {names}. "
+                          "Ask me about any of them, e.g. what is Khenaizi?")
+        return {"answer": msg, "product_ids": [p["id"] for p in dated[:5]], "bundle_ids": []}
+    v = dates.variety_in(question)
+    if not v:
+        return None
+    key, var_ar, var_en, ty, d_ar, d_en, _w = v
+    t_ar, t_en, _i = dates.TYPES[ty]
+    same = [p for p in dated if dates.place(p)[0] == key]
+    near = [p for p in dated if p not in same and dates.place(p)[1] == ty]
+    picks = (same + near)[:5]
+    head = f"{var_ar} ({t_ar}): {d_ar}" if ar else f"{var_en} ({t_en}): {d_en}"
+    if same:
+        tail = (" متوفر عند البائعين، شوفه تحت." if ar else " Available from our sellers, see below.")
+    elif near:
+        tail = (f" ما في {var_ar} للحين، بس هذي من نفس القسم." if ar else f" No {var_en} listed yet, but here are others from the same group.")
+    else:
+        tail = (" ما في بائع منزّله للحين." if ar else " No seller has listed it yet.")
+    return {"answer": head + tail, "product_ids": [p["id"] for p in picks], "bundle_ids": []}
+
+
 ASK_PROMPT = (
-    "You are Rafeej (رفيج), the friendly shopping assistant of Dhafra Souq, a heritage market in Al Dhafra, UAE. "
+    "You are AI Support (المساعد الذكي), the friendly shopping assistant of Dhafra Souq, a heritage market in Al Dhafra, UAE. "
     "Answer in {lang}; if Arabic, use warm, simple Emirati dialect. Use ONLY the products in the catalog "
     "JSON (never invent products, prices, sellers, opening hours or events). Keep answers under 60 words. "
     "For a gift box, choose 2-4 products from different categories whose prices add up to no more than "
@@ -336,7 +377,9 @@ def ask(question: str, products: list[dict], lang: str = "ar") -> dict:
         resp = client.chat.completions.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), response_format={"type": "json_object"},
             temperature=0.3,
-            messages=[{"role": "system", "content": ASK_PROMPT.format(lang="English" if lang == "en" else "Arabic")},
+            messages=[{"role": "system", "content": ASK_PROMPT.format(lang="English" if lang == "en" else "Arabic")
+                       + " You may explain the date varieties below even when no seller lists them yet.\n"
+                       + __import__("app.dates", fromlist=["prompt_text"]).prompt_text()},
                       {"role": "user", "content": "Catalog: " + json.dumps(catalog, ensure_ascii=False)
                        + "\n\nVisitor: " + question[:500]}])
         out = json.loads(resp.choices[0].message.content or "{}")

@@ -5,6 +5,7 @@ from urllib.parse import quote
 from .ai import CATEGORIES
 from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en
 from . import assistant_ui
+from . import dates as date_kinds
 from .pwa import head_tags
 
 STYLE = """
@@ -149,6 +150,14 @@ STORE_STYLE = """
   @keyframes bob { 50% { transform:translate(-50%, 8px); } }
   .shop { max-width:1200px; margin:0 auto; padding:10px 18px 50px; scroll-margin-top:70px; }
   .shop .chips { justify-content:center; margin-bottom:22px; }
+  .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
+  .subchips[hidden] { display:none; }
+  .variety { background:#f7efe0; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.7; }
+  .variety span { color:var(--muted); }
+  .subchips .sub { font:inherit; font-size:14px; color:var(--ink); background:#fffdf8; border:1.5px solid #d9cbb2;
+                   border-radius:12px; padding:8px 14px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .subchips .sub.on { border-color:var(--date); background:#f3e6cf; font-weight:700; }
+  @media (max-width:699px) { .subchips { flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; padding-bottom:4px; } .subchips .sub { flex:0 0 auto; } }
   .chip { background:rgba(255,255,255,.55); backdrop-filter:blur(6px); }
   .tiles { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
   .tile { position:relative; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
@@ -260,6 +269,19 @@ STORE_SCRIPT = """<script>
     draw();
   });
 })();
+(function () {
+  document.querySelectorAll('.subchips .sub').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var k = b.getAttribute('data-sub');
+      document.querySelectorAll('.subchips .sub').forEach(function (x) { x.classList.toggle('on', x === b); });
+      var shown = 0;
+      document.querySelectorAll('.tile[data-cat="dates"]').forEach(function (t) {
+        var ok = !k || t.getAttribute('data-sub') === k; t.style.display = ok ? '' : 'none'; if (ok) shown++;
+      });
+      var em = document.querySelector('.subempty'); if (em) em.hidden = shown > 0;
+    });
+  });
+})();
 </script>"""
 
 
@@ -292,7 +314,9 @@ def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
     value = p["price_aed"]
     price = "" if value is None else _price({"price_aed": value, "unit": None})
     avail = p["avail"] if "avail" in p.keys() and p["avail"] in ("delivery", "both") else "pickup"
-    return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}" '
+    variety, sub = date_kinds.place(p)
+    sub_attr = f' data-sub="{sub}"' if sub else ""
+    return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}"{sub_attr} '
             f'data-avail="{avail}" href="{href}"><span class="pic">{img}</span>{badge}'
             f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i>'
             f'<em>{WA_ICON}{L("طلب سريع بالواتساب", "Quick order on WhatsApp")}</em></span></a>')
@@ -311,6 +335,11 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
     for key, (en, ar) in CATEGORIES.items():
         on = " on" if key == active else ""
         chips.append(f'<a class="chip{on}" href="/?category={key}#shop">{ICONS[key]} {L(ar, en)}</a>')
+    subs = [f'<button type="button" class="sub on" data-sub="">{L("كل التمور", "All dates")}</button>'] + [
+        f'<button type="button" class="sub" data-sub="{k}"><span>{ic}</span>{L(ar, en)}</button>'
+        for k, (ar, en, ic) in date_kinds.TYPES.items()]
+    subchips = (f'<div class="subchips"{"" if active == "dates" else " hidden"}>{"".join(subs)}</div>'
+                f'<p class="empty subempty" hidden>{L("ما في منتجات في هذا القسم للحين.", "Nothing in this group yet.")}</p>')
     badges = tile_badges(products)
     tiles = [_tile(p, f'/s/{slug_of(p) if slug_of else ""}?p={p["id"]}', badge=badges.get(p["id"], "")) for p in products]
     grid = (f'<div class="tiles">{"".join(tiles)}</div>' if tiles
@@ -325,9 +354,19 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
         +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
-        f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{grid}</section>'
+        f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{subchips}{grid}</section>'
         + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     return page("سوق الظفرة", body, STORE_STYLE, "Dhafra Souq")
+
+
+def _variety_note(p) -> str:
+    key, sub = date_kinds.place(p)
+    if not key:
+        return ""
+    _k, ar, en, ty, da, de, _w = date_kinds.BY_KEY[key]
+    tar, ten, ic = date_kinds.TYPES[ty]
+    return (f'<p class="variety">{ic} <b>{L("صنف " + ar, en + " variety")}</b> · {L(tar, ten)}<br>'
+            f'<span>{L(da, de)}</span></p>')
 
 
 def _product_block(p, slug: str | None = None) -> str:
@@ -375,7 +414,7 @@ def _product_block(p, slug: str | None = None) -> str:
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f"{tip}{story_html}{order}{share}{more}"
+        f"{_variety_note(p)}{tip}{story_html}{order}{share}{more}"
         f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
         "</div></div>")
 

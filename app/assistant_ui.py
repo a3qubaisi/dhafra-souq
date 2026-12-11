@@ -6,6 +6,7 @@ over a small copy of the catalog embedded in the page.
 """
 import json
 
+from . import dates
 from .ai import CATEGORIES, DELIVERY_WORDS, GIFT_WORDS, search_words
 from .i18n import L
 
@@ -109,9 +110,11 @@ BUBBLE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0
 
 def widget(catalog: list[dict]) -> str:
     """Floating button + answer sheet + the script. `catalog` feeds the on-device fallback."""
+    catalog = [dict(p, variety=dates.place(p)[0], sub=dates.place(p)[1]) for p in catalog]
     used = {p.get("category") for p in catalog}
     sections = [{"id": c, "en": en, "ar": ar} for c, (en, ar) in CATEGORIES.items() if c in used and c != "other"]
-    data = json.dumps({"products": catalog, "sections": sections, "keywords": search_words(), "gift": GIFT_WORDS,
+    data = json.dumps({"products": catalog, "sections": sections, "varieties": dates.public_list(),
+                       "dtypes": {k: [a, e] for k, (a, e, _i) in dates.TYPES.items()}, "keywords": search_words(), "gift": GIFT_WORDS,
                        "delivery": DELIVERY_WORDS}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return (
         STYLE
@@ -208,6 +211,33 @@ SCRIPT = r"""<script>
     });
     return box;
   }
+  var LIST_WORDS = ['اصناف التمور', 'انواع التمور', 'اصناف التمر', 'انواع التمر', 'date varieties', 'types of dates', 'kinds of dates', 'dates varieties'];
+  function clean(t) { return norm(t).replace(/\u0651/g, '').replace(/[أإآ]/g, 'ا'); }
+  function dateAnswer(q, ar) {
+    var cq = clean(q), V = D.varieties || [], TY = D.dtypes || {};
+    var dated = D.products.filter(function (p) { return p.category === 'dates'; });
+    if (LIST_WORDS.some(function (w) { return cq.indexOf(clean(w)) >= 0; })) {
+      var parts = Object.keys(TY).map(function (k) {
+        return TY[k][ar ? 0 : 1] + ' (' + V.filter(function (v) { return v.type === k; }).length + ')'; });
+      return {answer: ar ? 'تمور الظفرة ' + V.length + ' صنف في 4 أقسام: ' + parts.join('، ') + '. اسألني عن أي صنف، مثلاً: شو هو الخنيزي؟'
+                         : 'Al Dhafra has ' + V.length + ' date varieties in 4 groups: ' + parts.join(', ') + '. Ask me about any of them, e.g. what is Khenaizi?',
+              products: dated.slice(0, 5), bundle: null};
+    }
+    var words = [];
+    V.forEach(function (v) { v.words.forEach(function (w) { words.push([clean(w), v]); }); });
+    words.sort(function (a, b) { return b[0].length - a[0].length; });
+    var hit = null;
+    for (var i = 0; i < words.length; i++) { if (cq.indexOf(words[i][0]) >= 0) { hit = words[i][1]; break; } }
+    if (!hit) return null;
+    var same = dated.filter(function (p) { return p.variety === hit.id; });
+    var near = dated.filter(function (p) { return p.variety !== hit.id && p.sub === hit.type; });
+    var t = TY[hit.type] || ['', ''];
+    var head = ar ? hit.ar + ' (' + t[0] + '): ' + hit.desc_ar : hit.en + ' (' + t[1] + '): ' + hit.desc_en;
+    var tail = same.length ? (ar ? ' متوفر عند البائعين، شوفه تحت.' : ' Available from our sellers, see below.')
+             : near.length ? (ar ? ' ما في ' + hit.ar + ' للحين، بس هذي من نفس القسم.' : ' No ' + hit.en + ' listed yet, but here are others from the same group.')
+             : (ar ? ' ما في بائع منزّله للحين.' : ' No seller has listed it yet.');
+    return {answer: head + tail, products: same.concat(near).slice(0, 5), bundle: null};
+  }
   function localAsk(q) {
     q = norm(q); var ar = lang() !== 'en';
     var m = q.match(/(\d+(?:\.\d+)?)/), budget = m ? parseFloat(m[1]) : null;
@@ -224,6 +254,7 @@ SCRIPT = r"""<script>
     var matched = pool.filter(function (p) { return score(p) > 0; });
     if (cats.length || (matched.length && !gift)) pool = matched.length ? matched : pool;
     pool.sort(function (a, b) { return score(b) - score(a) || (a.price_aed || 0) - (b.price_aed || 0); });
+    if (!gift) { var about = dateAnswer(q, ar); if (about) return about; }
     if (gift) {
       var limit = budget || 300, box = giftBox(pool, score, limit), total = box.reduce(function (s, p) { return s + p.price_aed; }, 0);
       if (!box.length) return {answer: ar ? 'ما لقيت بوكس داخل ' + num(limit) + ' درهم.' : "I couldn't fit a box within AED " + num(limit) + '.', products: [], bundle: null};
@@ -236,7 +267,8 @@ SCRIPT = r"""<script>
     if (budget != null) pool = pool.filter(function (p) { return p.price_aed == null || p.price_aed <= budget; });
     var picks = pool.slice(0, 5);
     if (!picks.length) return {answer: ar ? 'ما لقيت شي يطابق طلبك. جرّب كلمة ثانية.' : "I couldn't find a match. Try another word.", products: [], bundle: null};
-    return {answer: (ar ? 'لقيت لك ' + picks.length + ' منتجات تناسب طلبك.' : 'I found ' + picks.length + ' products for you.')
+    return {answer: (picks.length === 1 ? (ar ? 'لقيت لك منتج واحد يناسب طلبك.' : 'I found one product for you.')
+                     : (ar ? 'لقيت لك ' + picks.length + ' منتجات تناسب طلبك.' : 'I found ' + picks.length + ' products for you.'))
               + (delivery ? (ar ? ' وكلها فيها توصيل للبيت.' : ' All offer home delivery.') : ''),
             products: picks, bundle: null};
   }

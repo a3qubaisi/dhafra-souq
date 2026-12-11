@@ -124,7 +124,7 @@ SELL_HTML = """<!DOCTYPE html>
   <section id="step2" class="hidden">
     <div class="card">
       <h2>{{٣. راجع الإعلان|3. Check your listing}}</h2>
-      <label class="f">{{الاسم بالعربي|Name (Arabic)}}</label><input type="text" id="name_ar">
+      <label class="f">{{الاسم بالعربي|Name (Arabic)}}</label><input type="text" id="name_ar" list="date-kinds"><datalist id="date-kinds"><!--DATE_KINDS--></datalist>
       <label class="f">{{الاسم بالإنجليزي|Name (English)}}</label><input type="text" id="name_en" class="ltr">
       <div class="row">
         <div><label class="f">{{السعر (درهم)|Price (AED)}}</label><input type="number" id="price_aed" min="0" step="0.5" inputmode="decimal"></div>
@@ -334,4 +334,6 @@ loadMine();
 </html>
 """
 
-SELL_HTML = fill(SELL_HTML)
+from . import dates as _dates  # noqa: E402
+SELL_HTML = fill(SELL_HTML).replace(
+    "<!--DATE_KINDS-->", "".join(f'<option value="{v[1]}">' for v in _dates.VARIETIES))

@@ -464,3 +464,29 @@ def test_ai_support_sections_follow_categories_and_no_chips(client, monkeypatch)
     # a new section added by the owner is understood by its own name, with no extra keyword list
     monkeypatch.setitem(ai.CATEGORIES, "coffee_new", ("Arabic coffee", "قهوة عربية"))
     assert "عربية" in ai.search_words()["coffee_new"]
+
+
+def test_date_subsections_and_varieties(client):
+    from app import ai, dates
+    ids = _souq(client)
+    page = client.get("/?category=dates").text
+    assert 'class="subchips"' in page and 'class="subchips" hidden' not in page
+    for ar, en, _i in dates.TYPES.values():
+        assert ar in page and en in page
+    assert 'data-sub="rutab"' in page          # "رطب خلاص" sits under rutab
+    assert 'class="subchips" hidden' in client.get("/").text
+    card = client.get(f"/p/{ids['dates']}").text
+    assert 'class="variety"' in card and "صنف رطب خلاص" in card
+    assert len(dates.VARIETIES) == 20 and dates.place({"category": "dates", "name_ar": "سح الظفرة", "name_en": ""})[1] == "sah"
+    assert dates.place({"category": "honey", "name_ar": "عسل", "name_en": ""}) == (None, None)
+    products = client.get("/").text  # assistant data carries the varieties
+    assert '"varieties"' in products and "نبتة سيف" in products
+    cat = [{"id": 1, "name_ar": "رطب خلاص", "name_en": "", "category": "dates", "price_aed": 45}]
+    r = ai.ask_rules("شو هو الخنيزي؟", cat)
+    assert "خنيزي" in r["answer"] and "ما في بائع" in r["answer"]
+    r = ai.ask_rules("شو هو رطب خنيزي", cat)
+    assert "ما في رطب خنيزي" in r["answer"] and r["product_ids"] == [1]
+    assert "20 صنف" in ai.ask_rules("أصناف التمور", cat)["answer"]
+    assert ai.ask_rules("أبا رطب خلاص", cat)["product_ids"] == [1]
+    assert "Khalas Rutab" in ai.ask_rules("khalas rutab please", cat, "en")["answer"]
+    assert 'list="date-kinds"' in client.get("/sell").text
