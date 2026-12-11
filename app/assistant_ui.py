@@ -18,9 +18,9 @@ STYLE = """
   .ask-hero p.sub { margin:0 0 10px; color:var(--muted); font-size:13px; }
   .ask-row { display:flex; gap:8px; width:100%; box-sizing:border-box; }
   .ask-row input { width:0; }
-  .ask-row input { flex:1; min-width:0; font:inherit; font-size:16px; padding:12px 14px; border-radius:14px;
+  .ask-row input { flex:1; min-width:0; font:inherit; font-size:16px; padding:12px 12px; border-radius:14px;
                    border:1px solid #d9cbb2; background:#fff; }
-  .ask-row button { font:inherit; border:0; border-radius:14px; padding:0 16px; cursor:pointer; font-weight:700; }
+  .ask-row button { font:inherit; border:0; border-radius:14px; padding:0 14px; cursor:pointer; font-weight:700; }
   .ask-go { background:var(--palm); color:#fff; }
   .ask-mic { background:#fff; border:1px solid #d9cbb2 !important; font-size:18px; }
   .ask-mic.rec { background:#c0392b; color:#fff; }
@@ -70,8 +70,8 @@ def hero_box() -> str:
         f'<h3>✨ {L("اسأل رفيج — مساعد السوق الذكي", "Ask Rafeej — the souq&#39;s AI assistant")}</h3>'
         f'<p class="sub">{L("اكتب أو تكلم باللهجة: هدية، سعر، منتج، أو مزرعة. يجاوب من منتجات السوق الحقيقية.", "Type or speak: a gift, a price, a product or a farm. It answers from the real products in the souq.")}</p>'
         '<form class="ask-row" data-ask-form>'
-        '<input name="q" autocomplete="off" data-ph-ar="مثال: هدية بـ 200 درهم" '
-        'data-ph-en="e.g. a gift for 200 AED">'
+        '<input name="q" autocomplete="off" data-ph-ar="هدية بـ 200 درهم؟" '
+        'data-ph-en="A gift for 200 AED?">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form>'
         f'<div class="ask-chips">{buttons}</div></div>')
