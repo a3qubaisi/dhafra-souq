@@ -320,7 +320,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
-        + assistant_ui.hero_box() +
+        +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
         f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{grid}</section>'
         + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))

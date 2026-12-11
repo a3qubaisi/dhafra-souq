@@ -422,7 +422,7 @@ def test_product_card_story_tip_order_message(client):
 def test_home_delivery_filter_badges_and_publish_rules(client):
     ids = _souq(client)
     home = client.get("/").text
-    assert 'class="ask-hero' in home and 'id="souq-data"' in home and "توصيل للبيت" in home and "مهرجان" not in home
+    assert 'class="fab"' in home and 'class="ask-hero' not in home and 'id="souq-data"' in home and "توصيل للبيت" in home and "مهرجان" not in home
     assert home.count('class="tbadge del"') == 2
     only = client.get("/?avail=delivery").text
     assert only.count('class="tile ') == 2

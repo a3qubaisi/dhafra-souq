@@ -11,11 +11,6 @@ from .i18n import L
 
 STYLE = """
 <style>
-  .ask-hero { width:100%; box-sizing:border-box; max-width:640px; margin:22px auto 0; background:rgba(255,255,255,.72); backdrop-filter:blur(8px);
-              border:1px solid rgba(122,62,29,.18); border-radius:22px; padding:16px; text-align:start;
-              box-shadow:0 10px 30px rgba(60,30,10,.10); }
-  .ask-hero h3 { margin:0 0 4px; font-size:17px; color:var(--date); }
-  .ask-hero p.sub { margin:0 0 10px; color:var(--muted); font-size:13px; }
   .ask-row { display:flex; gap:8px; width:100%; box-sizing:border-box; }
   .ask-row input { width:0; }
   .ask-row input { flex:1; min-width:0; font:inherit; font-size:16px; padding:12px 12px; border-radius:14px;
@@ -24,13 +19,18 @@ STYLE = """
   .ask-go { background:var(--palm); color:#fff; }
   .ask-mic { background:#fff; border:1px solid #d9cbb2 !important; font-size:18px; }
   .ask-mic.rec { background:#c0392b; color:#fff; }
-  .ask-chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .ask-chips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 6px; }
   .ask-chips button { font:inherit; font-size:13px; border:1px solid #d9cbb2; background:#fff; border-radius:16px;
                       padding:6px 12px; cursor:pointer; color:var(--ink); }
-  .fab { position:fixed; inset-inline-end:16px; bottom:16px; z-index:30; border:0; border-radius:28px;
-         background:var(--palm); color:#fff; font:inherit; font-weight:700; padding:13px 18px; cursor:pointer;
-         box-shadow:0 10px 24px rgba(63,107,58,.35); transition:opacity .2s, transform .2s; }
+  .fab { position:fixed; right:18px; bottom:20px; z-index:30; width:62px; height:62px; border-radius:50%;
+         cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;
+         border:3px solid transparent; box-shadow:0 8px 22px rgba(60,30,10,.22);
+         background:linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, var(--palm), var(--date)) border-box;
+         transition:opacity .2s, transform .2s; }
+  .fab svg { width:30px; height:30px; }
+  .fab .spark { position:absolute; top:-4px; right:-2px; font-size:16px; }
   .fab.away { opacity:0; transform:translateY(20px); pointer-events:none; }
+  .fab.hidden-open { opacity:0; pointer-events:none; }
   .sheet-bg { position:fixed; inset:0; background:rgba(20,10,5,.35); z-index:40; display:none; }
   .sheet { position:fixed; z-index:41; inset:auto 0 0 0; max-height:86vh; overflow:auto; background:var(--sand);
            border-radius:22px 22px 0 0; padding:16px 16px 24px; display:none; box-shadow:0 -10px 30px rgba(0,0,0,.15); }
@@ -52,29 +52,20 @@ STYLE = """
   .box-total { background:var(--palm); color:#fff; border-radius:14px; padding:10px 14px; font-weight:700;
                display:flex; justify-content:space-between; }
   .thinking { color:var(--muted); font-size:14px; }
-  @media (min-width:900px) { .sheet { inset:auto auto 24px 24px; width:430px; border-radius:22px; max-height:78vh; }
-                              html[dir=rtl] .sheet { inset:auto 24px 24px auto; } .sheet-bg.open { display:none; } }
+  @media (min-width:900px) { .sheet { inset:auto 24px 96px auto; width:420px; border-radius:22px; max-height:74vh; }
+                              .sheet-bg.open { display:none; } }
 </style>
 """
 
 
-def hero_box() -> str:
-    """The assistant shown right on the home page, so visitors and judges meet the AI at once."""
-    chips = [("🎁 بوكس هدية بـ 300 درهم", "🎁 Gift box for AED 300", "أبا بوكس هدية بـ 300 درهم", "A gift box for 300 AED"),
-             ("🍯 وين ألقى عسل سدر؟", "🍯 Where's Sidr honey?", "وين ألقى عسل سدر؟", "Where can I find Sidr honey?"),
-             ("🚚 شو فيه توصيل للبيت؟", "🚚 Home delivery?", "شو المنتجات اللي فيها توصيل للبيت؟", "Which products offer home delivery?")]
-    buttons = "".join(
-        f'<button type="button" data-q-ar="{qa}" data-q-en="{qe}">{L(a, e)}</button>' for a, e, qa, qe in chips)
-    return (
-        '<div class="ask-hero reveal" id="ask">'
-        f'<h3>✨ {L("اسأل رفيج — مساعد السوق الذكي", "Ask Rafeej — the souq&#39;s AI assistant")}</h3>'
-        f'<p class="sub">{L("اكتب أو تكلم باللهجة: هدية، سعر، منتج، أو مزرعة. يجاوب من منتجات السوق الحقيقية.", "Type or speak: a gift, a price, a product or a farm. It answers from the real products in the souq.")}</p>'
-        '<form class="ask-row" data-ask-form>'
-        '<input name="q" autocomplete="off" data-ph-ar="اسأل هنا…" '
-        'data-ph-en="Ask here…">'
-        '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
-        f'<button class="ask-go">{L("اسأل", "Ask")}</button></form>'
-        f'<div class="ask-chips">{buttons}</div></div>')
+CHIPS = [("🎁 بوكس هدية بـ 300 درهم", "🎁 Gift box for AED 300", "أبا بوكس هدية بـ 300 درهم", "A gift box for 300 AED"),
+         ("🍯 وين ألقى عسل سدر؟", "🍯 Where's Sidr honey?", "وين ألقى عسل سدر؟", "Where can I find Sidr honey?"),
+         ("🚚 شو فيه توصيل للبيت؟", "🚚 Home delivery?", "شو المنتجات اللي فيها توصيل للبيت؟", "Which products offer home delivery?")]
+
+BUBBLE = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8'
+          'a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.4c-.5.4-1.3 0-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z" fill="none" '
+          'stroke="#2b211b" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8.5" cy="9.5" r="1.2" fill="#2b211b"/>'
+          '<circle cx="12" cy="9.5" r="1.2" fill="#2b211b"/><circle cx="15.5" cy="9.5" r="1.2" fill="#2b211b"/></svg>')
 
 
 def widget(catalog: list[dict]) -> str:
@@ -83,12 +74,15 @@ def widget(catalog: list[dict]) -> str:
                        "delivery": DELIVERY_WORDS}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return (
         STYLE
-        + f'<button type="button" class="fab" data-open-ask>✨ {L("اسأل رفيج", "Ask Rafeej")}</button>'
+        + f'<button type="button" class="fab" data-open-ask aria-label="Rafeej">{BUBBLE}<span class="spark">✨</span></button>'
         '<div class="sheet-bg" data-close-ask></div>'
         '<section class="sheet" role="dialog" aria-label="Rafeej" id="askSheet">'
         f'<div class="sheet-head"><b>✨ {L("رفيج", "Rafeej")}</b>'
         '<button type="button" data-close-ask aria-label="Close">×</button></div>'
-        '<div id="askLog"></div>'
+        f'<div class="msg bot">{L("هلا والله! أنا رفيج ✨ مساعد سوق الظفرة الذكي. اسألني عن منتج أو سعر، أو خلني أجهز لك بوكس هدية.", "Hi! I&#39;m Rafeej ✨ Dhafra Souq&#39;s AI assistant. Ask me about a product or price, or let me put together a gift box.")}</div>'
+        '<div class="ask-chips">' + "".join(
+            f'<button type="button" data-q-ar="{qa}" data-q-en="{qe}">{L(a, e)}</button>' for a, e, qa, qe in CHIPS)
+        + '</div><div id="askLog"></div>'
         '<form class="ask-row" data-ask-form><input name="q" autocomplete="off" '
         'data-ph-ar="اسأل عن منتج، سعر، أو هدية" data-ph-en="Ask about a product, price or gift">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
@@ -105,8 +99,9 @@ SCRIPT = r"""<script>
   var IMG = function (p) { return p.photo ? ((window.SOUQ_IMG && window.SOUQ_IMG(p.photo)) || '/media/' + p.photo) : null; };
   var LINK = function (p) { return (window.SOUQ_LINK && window.SOUQ_LINK(p)) || '/s/' + p.seller + '?p=' + p.id + '#p' + p.id; };
   var num = function (v) { return Number(v).toLocaleString('en-US'); };
-  function open() { sheet.classList.add('open'); bg.classList.add('open'); }
-  function close() { sheet.classList.remove('open'); bg.classList.remove('open'); }
+  var fabBtn = document.querySelector('.fab');
+  function open() { sheet.classList.add('open'); bg.classList.add('open'); fabBtn && fabBtn.classList.add('hidden-open'); }
+  function close() { sheet.classList.remove('open'); bg.classList.remove('open'); fabBtn && fabBtn.classList.remove('hidden-open'); }
   document.querySelectorAll('[data-open-ask]').forEach(function (b) { b.onclick = function () { open(); sheet.querySelector('input').focus(); }; });
   document.querySelectorAll('[data-close-ask]').forEach(function (b) { b.onclick = close; });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
@@ -117,7 +112,7 @@ SCRIPT = r"""<script>
       es.forEach(function (e) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
       fab.classList.toggle('away', seen.size > 0);
     });
-    document.querySelectorAll('.orderbox, .ask-hero').forEach(function (x) { io.observe(x); });
+    document.querySelectorAll('.orderbox').forEach(function (x) { io.observe(x); });
   }
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
