@@ -22,6 +22,22 @@ CREATE TABLE IF NOT EXISTS products (
     scans INTEGER DEFAULT 0,
     order_clicks INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS sellers (
+    contact TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    shop TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    reporter TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    open INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (product_id, reporter)
+);
 """
 
 FIELDS = ("name_en", "name_ar", "description_en", "description_ar", "price_aed",
@@ -111,9 +127,11 @@ def get(product_id: int):
         return c.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone()
 
 
-def producer_products(producer: str) -> list:
+def producer_products(producer: str, waiting: bool = False) -> list:
+    """A seller's live products; with waiting=True also those awaiting approval or review."""
+    states = "('live','pending','review')" if waiting else "('live')"
     with connect() as c:
-        return c.execute("SELECT * FROM products WHERE producer=? AND status='live'"
+        return c.execute(f"SELECT * FROM products WHERE producer=? AND status IN {states}"
                          " ORDER BY id", (producer,)).fetchall()
 
 
@@ -150,13 +168,14 @@ def seller_id(seller_key: str) -> str:
     return "seller:" + hashlib.sha256(f"{salt}:{seller_key}".encode()).hexdigest()[:24]
 
 
-def publish(product_id: int, producer: str, fields: dict, contact: str, shop: str = "") -> bool:
+def publish(product_id: int, producer: str, fields: dict, contact: str, shop: str = "",
+            status: str = "live") -> bool:
     sets = ", ".join(f"{f}=?" for f in FIELDS)
     with connect() as c:
         cur = c.execute(
-            f"UPDATE products SET {sets}, contact=?, shop=?, status='live' WHERE id=? AND producer=?"
-            " AND status IN ('draft','live')",
-            (*[fields[f] for f in FIELDS], contact, shop or None, product_id, producer))
+            f"UPDATE products SET {sets}, contact=?, shop=?, status=? WHERE id=? AND producer=?"
+            " AND status IN ('draft','live','pending')",
+            (*[fields[f] for f in FIELDS], contact, shop or None, status, product_id, producer))
         return cur.rowcount == 1
 
 
@@ -201,3 +220,88 @@ def seller_slug(producer: str) -> str:
 
 def seller_products(slug: str) -> list:
     return [p for p in live_products() if seller_slug(p["producer"]) == slug]
+
+
+# ---- Trust & safety: seller approval, blocking and buyer reports -------------------------
+
+SELLER_STATES = ("pending", "approved", "blocked")
+REPORT_REASONS = ("scam", "wrong", "not_owner", "offensive")
+REPORTS_TO_HIDE = 3
+
+
+def seller_status(contact: str):
+    with connect() as c:
+        row = c.execute("SELECT status FROM sellers WHERE contact=?", (contact,)).fetchone()
+    return row["status"] if row else None
+
+
+def note_seller(contact: str, shop: str = "") -> str:
+    """Remember a new seller as pending; returns the seller's current status."""
+    with connect() as c:
+        c.execute("INSERT OR IGNORE INTO sellers (contact, status, shop, created_at) VALUES (?,?,?,?)",
+                  (contact, "pending", shop or None, now()))
+        if shop:
+            c.execute("UPDATE sellers SET shop=? WHERE contact=?", (shop, contact))
+        return c.execute("SELECT status FROM sellers WHERE contact=?", (contact,)).fetchone()["status"]
+
+
+def decide_seller(contact: str, status: str) -> int:
+    """Approve (pending products go live) or block (their products are taken down)."""
+    if status not in SELLER_STATES:
+        raise ValueError(status)
+    with connect() as c:
+        c.execute("INSERT OR IGNORE INTO sellers (contact, status, created_at) VALUES (?,?,?)",
+                  (contact, status, now()))
+        c.execute("UPDATE sellers SET status=?, decided_at=? WHERE contact=?", (status, now(), contact))
+        if status == "approved":
+            return c.execute("UPDATE products SET status='live' WHERE contact=? AND status IN ('pending','blocked')",
+                             (contact,)).rowcount
+        if status == "blocked":
+            return c.execute("UPDATE products SET status='blocked' WHERE contact=? AND status IN ('live','pending','review')",
+                             (contact,)).rowcount
+        return 0
+
+
+def sellers(status: str | None = None) -> list:
+    query = ("SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='live') live,"
+             " (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='pending') waiting"
+             " FROM sellers s")
+    args = []
+    if status:
+        query += " WHERE s.status=?"
+        args.append(status)
+    with connect() as c:
+        return c.execute(query + " ORDER BY s.created_at DESC", args).fetchall()
+
+
+def products_with_status(*statuses: str) -> list:
+    marks = ",".join("?" * len(statuses))
+    with connect() as c:
+        return c.execute(f"SELECT * FROM products WHERE status IN ({marks}) ORDER BY id DESC", statuses).fetchall()
+
+
+def add_report(product_id: int, reason: str, reporter: str) -> dict:
+    """One report per person per product. Enough reports take the product down for review."""
+    with connect() as c:
+        added = c.execute("INSERT OR IGNORE INTO reports (product_id, reason, reporter, created_at) VALUES (?,?,?,?)",
+                          (product_id, reason, reporter, now())).rowcount == 1
+        count = c.execute("SELECT COUNT(*) n FROM reports WHERE product_id=? AND open=1", (product_id,)).fetchone()["n"]
+        hidden = False
+        if count >= REPORTS_TO_HIDE:
+            hidden = c.execute("UPDATE products SET status='review' WHERE id=? AND status='live'",
+                               (product_id,)).rowcount == 1
+    return {"added": added, "count": count, "hidden": hidden}
+
+
+def reported_products() -> list:
+    with connect() as c:
+        return c.execute(
+            "SELECT p.*, COUNT(r.id) reports, GROUP_CONCAT(r.reason) reasons FROM reports r"
+            " JOIN products p ON p.id=r.product_id WHERE r.open=1 GROUP BY p.id ORDER BY reports DESC").fetchall()
+
+
+def close_reports(product_id: int, restore: bool) -> None:
+    with connect() as c:
+        c.execute("UPDATE reports SET open=0 WHERE product_id=?", (product_id,))
+        c.execute("UPDATE products SET status=? WHERE id=? AND status IN ('review','live')",
+                  ("live" if restore else "hidden", product_id))

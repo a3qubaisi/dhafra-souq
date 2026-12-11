@@ -79,3 +79,12 @@ AI tools used are listed in `docs/ai-tools.md`.
 ## License
 
 MIT, open source as required by the Tatweer Hackathon.
+
+
+## Trust & safety
+
+- **New sellers are checked once.** When `ADMIN_KEY` is set, a seller's first product waits until the market admin approves the number at `/admin`; after that their products go live straight away. Blocked numbers can't publish, and their products are taken down.
+- **Buyers can report a product** (scam, not as described, number isn't the seller's, offensive). One report per person; three different people take the product down until the admin reviews it.
+- **Pay on pickup** advice is shown next to every order button.
+- **Photos are cleaned**: only real images are stored, and they are re-saved without hidden data such as GPS location.
+- **Limits and headers**: per-visitor rate limits on AI drafts, questions, reports and admin sign-in; `nosniff`, `DENY` framing and a strict referrer policy on every page.

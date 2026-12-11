@@ -4,9 +4,14 @@ Seller flow on WhatsApp: send a photo + voice note or message -> AI writes a bil
 listing -> seller replies YES -> live product page + QR code poster. Visitors scan the QR
 and order straight from the seller on WhatsApp.
 """
+import hashlib
+import hmac
 import io
 import logging
 import os
+import threading
+import time
+from collections import defaultdict, deque
 from pathlib import Path
 
 import qrcode
@@ -15,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 
 from fastapi.concurrency import run_in_threadpool
 
-from . import ai, db, pages, pwa, telegram, whatsapp
+from . import admin_page, ai, db, pages, pwa, telegram, whatsapp
 from .sell_page import SELL_HTML
 
 logging.basicConfig(level=logging.INFO)
@@ -23,6 +28,63 @@ app = FastAPI(title="Dhafra Souq")
 pwa.register(app, name="Dhafra Souq · سوق الظفرة", short="Dhafra Souq",
              description="Buy directly from Al Dhafra's farms and family businesses.",
              color="#7a3e1d", background="#f6eddc", start_url="/", shell=["/", "/sell"])
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+    if request.url.path.startswith(("/admin", "/api/admin", "/api/my", "/api/listing")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return (forwarded.split(",")[0].strip() if forwarded else "") or (request.client.host if request.client else "?")
+
+
+class Limiter:
+    """Small in-memory rate limit per visitor: at most `count` actions every `seconds`."""
+
+    def __init__(self, count: int, seconds: int):
+        self.count, self.seconds, self.hits, self.lock = count, seconds, defaultdict(deque), threading.Lock()
+
+    def check(self, key: str) -> None:
+        if os.getenv("RATE_LIMITS", "on") == "off":
+            return
+        now = time.monotonic()
+        with self.lock:
+            hits = self.hits[key]
+            while hits and now - hits[0] > self.seconds:
+                hits.popleft()
+            if len(hits) >= self.count:
+                raise HTTPException(status_code=429, detail="Too many requests, please wait a few minutes")
+            hits.append(now)
+
+
+LIMIT_LISTING = Limiter(120, 600)     # AI listing drafts
+LIMIT_ASK = Limiter(300, 600)         # assistant questions
+LIMIT_REPORT = Limiter(6, 600)        # buyer reports
+LIMIT_ADMIN = Limiter(10, 600)        # wrong admin keys
+
+
+def approval_on() -> bool:
+    """New sellers wait for the market admin once an ADMIN_KEY is configured."""
+    return bool(os.getenv("ADMIN_KEY"))
+
+
+def gate(contact: str, shop: str = "") -> str:
+    """Status for a seller's new product: live, pending (new seller) or refused (blocked)."""
+    status = db.note_seller(contact, shop)
+    if status == "blocked":
+        raise HTTPException(status_code=403, detail="This seller can't publish on the souq")
+    if status == "approved" or not approval_on():
+        return "live"
+    return "pending"
+
 
 MAX_PHOTO = 10 * 1024 * 1024
 MAX_PHOTOS = 6
@@ -85,9 +147,36 @@ async def check_signature(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Invalid Twilio signature")
 
 
+def clean_image(data: bytes) -> tuple[bytes, str] | None:
+    """Only real photos get stored. Re-saving drops hidden data such as the GPS location
+    phones put in photos, and keeps transparent backgrounds."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((1600, 1600))
+            out = io.BytesIO()
+            if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                im.convert("RGBA").save(out, "PNG", optimize=True)
+                return out.getvalue(), "png"
+            im.convert("RGB").save(out, "JPEG", quality=88)
+            return out.getvalue(), "jpg"
+    except Exception:
+        pass
+    if data[:3] == b"\xff\xd8\xff" or data[:2] == b"\xff\xd8":
+        return data, "jpg"
+    if data[:4] == b"\x89PNG":
+        return data, "png"
+    return None
+
+
 def save_photo(product_id: int, image: bytes, image_type: str) -> None:
-    name = f"{product_id}.{'png' if 'png' in image_type else 'jpg'}"
-    (media_dir() / name).write_bytes(image)
+    cleaned = clean_image(image)
+    if cleaned is None:
+        return
+    data, ext = cleaned
+    name = f"{product_id}.{ext}"
+    (media_dir() / name).write_bytes(data)
     db.set_photo(product_id, name)
 
 
@@ -106,7 +195,15 @@ def process(sender: str, text: str = "", media: bytes = b"", ctype: str = "") ->
         if draft is None:
             return ("No draft to publish. Send a photo and description first.\n"
                     "ما في مسودة. أرسل صورة ووصف المنتج أولاً.")
-        db.set_status(draft["id"], "live")
+        contact = draft["contact"] or (sender.split(":", 1)[1] if sender.startswith("whatsapp:") else sender)
+        try:
+            status = gate(contact)
+        except HTTPException:
+            return "Sorry, this number can't publish on Dhafra Souq.\nعذراً، هذا الرقم ما يقدر ينشر في سوق الظفرة."
+        db.set_status(draft["id"], status)
+        if status == "pending":
+            return ("✅ Received! Your product will appear after a quick check by the souq team.\n"
+                    "✅ وصلنا منتجك! بينزل في السوق بعد مراجعة سريعة من إدارة السوق.")
         link = f"{base_url()}/p/{draft['id']}"
         return (f"🎉 Published! Your page: {link}\nQR poster to print: {link}/poster\n\n"
                 f"🎉 تم النشر! صفحتك: {link}\nملصق QR للطباعة: {link}/poster")
@@ -256,12 +353,14 @@ def sell_page():
 
 @app.post("/api/listing")
 async def api_listing(
+    request: Request,
     seller_key: str = Form(...),
     text: str = Form(""),
     photo: UploadFile | None = File(None),
     photos: list[UploadFile] | None = File(None),
     audio: UploadFile | None = File(None),
 ):
+    LIMIT_LISTING.check(client_ip(request))
     producer = check_key(seller_key)
     uploads = ([photo] if photo is not None else []) + list(photos or [])
     if len(uploads) > MAX_PHOTOS:
@@ -275,7 +374,10 @@ async def api_listing(
         if not kind.startswith("image"):
             raise HTTPException(status_code=400, detail="Photo must be an image")
         if data:
-            images.append((data, kind))
+            cleaned = clean_image(data)
+            if cleaned is None:
+                raise HTTPException(status_code=400, detail="Photo must be an image")
+            images.append((cleaned[0], "image/png" if cleaned[1] == "png" else "image/jpeg"))
     image, image_type = images[0] if images else (None, "image/jpeg")
     text = (text or "").strip()[:1500]
     if audio is not None:
@@ -333,7 +435,8 @@ async def api_publish(product_id: int, request: Request):
         raise HTTPException(status_code=400, detail="Invalid price")
     fields["price_aed"] = int(price) if price is not None and price.is_integer() else price
     shop = " ".join(str(body.get("shop") or "").split())[:60]
-    if not db.publish(product_id, producer, fields, contact, shop):
+    status = gate(contact, shop)
+    if not db.publish(product_id, producer, fields, contact, shop, status):
         raise HTTPException(status_code=404, detail="Listing not found")
     extras = {"story": story or None, "avail": avail}
     for key in ("tip_ar", "tip_en"):
@@ -342,13 +445,14 @@ async def api_publish(product_id: int, request: Request):
     db.set_extras(product_id, extras)
     base = base_url() or str(request.base_url).rstrip("/")
     url = f"{base}/p/{product_id}"
-    return {"id": product_id, "url": url, "poster": f"{url}/poster", "qr": f"/p/{product_id}/qr.png"}
+    return {"id": product_id, "url": url, "poster": f"{url}/poster", "qr": f"/p/{product_id}/qr.png",
+            "status": status}
 
 
 @app.post("/api/my")
 async def api_my(request: Request):
     producer = check_key((await request.json()).get("seller_key"))
-    return [public_fields(p) for p in db.producer_products(producer)]
+    return [public_fields(p) for p in db.producer_products(producer, waiting=True)]
 
 
 @app.post("/api/listing/{product_id}/hide")
@@ -386,8 +490,10 @@ def catalog_json() -> list[dict]:
 
 
 @app.post("/api/ask")
-async def api_ask(q: str = Form(""), lang: str = Form("ar"), audio: UploadFile | None = File(None)):
+async def api_ask(request: Request, q: str = Form(""), lang: str = Form("ar"),
+                  audio: UploadFile | None = File(None)):
     """AI Support: the shopping assistant. Answers only from the souq's own products."""
+    LIMIT_ASK.check(client_ip(request))
     question = (q or "").strip()[:500]
     if audio is not None:
         sound = await audio.read(MAX_AUDIO + 1)
@@ -513,6 +619,107 @@ def api_stats():
 @app.get("/api/products")
 def api_products():
     return [public_fields(p) for p in db.live_products()]
+
+
+REASON_TEXT = {"scam": "احتيال / نصب", "wrong": "المنتج مب مثل الوصف", "not_owner": "الرقم مب حق البائع",
+               "offensive": "محتوى غير لائق"}
+
+
+@app.post("/api/report")
+async def api_report(request: Request):
+    """A buyer flags a product. Three different people are enough to take it down for review."""
+    ip = client_ip(request)
+    LIMIT_REPORT.check(ip)
+    body = await request.json()
+    reason = body.get("reason")
+    try:
+        product_id = int(body.get("product_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Unknown product")
+    if reason not in db.REPORT_REASONS:
+        raise HTTPException(status_code=400, detail="Choose a reason")
+    live_or_404(product_id)
+    salt = os.getenv("SELLER_SALT", "dhafra-souq")
+    reporter = hashlib.sha256(f"{salt}:report:{ip}".encode()).hexdigest()[:20]
+    result = db.add_report(product_id, reason, reporter)
+    return {"ok": True, "hidden": result["hidden"]}
+
+
+def require_admin(request: Request) -> None:
+    key = os.getenv("ADMIN_KEY", "")
+    if not key:
+        raise HTTPException(status_code=503, detail="Admin is off: set ADMIN_KEY on the server")
+    given = request.headers.get("x-admin-key", "")
+    if not hmac.compare_digest(given.encode(), key.encode()):
+        LIMIT_ADMIN.check(client_ip(request))
+        raise HTTPException(status_code=401, detail="Wrong admin key")
+
+
+def admin_product(p) -> dict:
+    keep = ("id", "name_ar", "name_en", "price_aed", "unit", "category", "shop", "status", "contact", "views",
+            "order_clicks", "created_at")
+    out = {k: p[k] for k in keep}
+    photos = db.photo_list(p)
+    out["photo"] = photos[0] if photos else None
+    if "reports" in p.keys():
+        out["reports"] = p["reports"]
+        out["reasons"] = sorted(set((p["reasons"] or "").split(",")) - {""})
+    return out
+
+
+@app.get("/policy", response_class=HTMLResponse)
+def policy():
+    return pages.policy()
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin():
+    return HTMLResponse(admin_page.render(approval_on()), headers={"X-Robots-Tag": "noindex"})
+
+
+@app.get("/api/admin/overview")
+def admin_overview(request: Request):
+    require_admin(request)
+    waiting = db.products_with_status("pending")
+    return {
+        "pending": [dict(s) for s in db.sellers("pending")],
+        "waiting_products": [admin_product(p) for p in waiting],
+        "reported": [admin_product(p) for p in db.reported_products()],
+        "sellers": [dict(s) for s in db.sellers()],
+        "live": [admin_product(p) for p in db.live_products()],
+        "reasons": REASON_TEXT,
+    }
+
+
+@app.post("/api/admin/seller")
+async def admin_seller(request: Request):
+    require_admin(request)
+    body = await request.json()
+    action = {"approve": "approved", "block": "blocked", "unblock": "approved"}.get(body.get("action"))
+    contact = str(body.get("contact") or "")
+    if not action or not contact:
+        raise HTTPException(status_code=400, detail="Unknown action")
+    return {"ok": True, "changed": db.decide_seller(contact, action)}
+
+
+@app.post("/api/admin/product")
+async def admin_product_action(request: Request):
+    require_admin(request)
+    body = await request.json()
+    try:
+        product_id = int(body.get("id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Unknown product")
+    action = body.get("action")
+    if action == "keep":
+        db.close_reports(product_id, restore=True)
+    elif action == "remove":
+        db.close_reports(product_id, restore=False)
+    elif action == "hide":
+        db.set_status(product_id, "hidden")
+    else:
+        raise HTTPException(status_code=400, detail="Unknown action")
+    return {"ok": True}
 
 
 @app.get("/media/{name}")

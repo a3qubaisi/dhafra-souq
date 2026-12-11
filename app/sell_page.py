@@ -154,7 +154,7 @@ SELL_HTML = """<!DOCTYPE html>
       <label class="f">{{رقم واتساب للطلبات|WhatsApp number for orders}}</label>
       <input type="tel" id="whatsapp" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="tel">
       <label class="check"><input type="checkbox" id="consent">
-        <span>{{أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة.|I agree my number appears on the product page so visitors can order from me.}}</span></label>
+        <span>{{أوافق على ظهور رقمي في صفحة المنتج ليطلب مني الزوار مباشرة، وعلى <a href="/policy" target="_blank">الشروط والخصوصية</a>.|I agree my number appears on the product page so visitors can order from me, and to the <a href="/policy" target="_blank">terms &amp; privacy</a>.}}</span></label>
     </div>
     <button id="publish" class="main" disabled>🚀 {{انشر|Publish}}</button>
     <p style="text-align:center"><button class="ghost" id="back">↩︎ {{رجوع|Back}}</button></p>
@@ -162,9 +162,13 @@ SELL_HTML = """<!DOCTYPE html>
 
   <section id="step3" class="hidden">
     <div class="card done" style="text-align:center">
-      <h2>🎉 {{تم النشر!|Published!}}</h2>
+      <h2 id="doneLive">🎉 {{تم النشر!|Published!}}</h2>
+      <div id="donePending" class="hidden">
+        <h2>⏳ {{وصلنا منتجك!|We got your product!}}</h2>
+        <p>{{بينزل في السوق بعد مراجعة سريعة من إدارة السوق، مرة وحدة بس لأول منتج. هذا عشان نحمي البائعين والزبائن من الاحتيال.|It will appear after a quick check by the souq team — only for your first product. This protects sellers and buyers from fraud.}}</p>
+      </div>
       <img class="qr" id="qr" alt="QR">
-      <div class="links">
+      <div class="links" id="doneLinks">
         <a id="pageLink" target="_blank"></a>
         <a id="posterLink" target="_blank">🖨️ {{اطبع ملصق QR لمحلك|Print the QR poster for your shop}}</a>
       </div>
@@ -296,6 +300,9 @@ $("publish").addEventListener("click", async () => {
     if (!r.ok) throw new Error((await r.json()).detail || "");
     const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value);
     save("souq_delivery", $("delivery").checked); lastUrl = d.url;
+    const waiting = d.status === "pending";
+    $("doneLive").classList.toggle("hidden", waiting); $("donePending").classList.toggle("hidden", !waiting);
+    $("qr").classList.toggle("hidden", waiting); $("doneLinks").classList.toggle("hidden", waiting); $("share").classList.toggle("hidden", waiting);
     $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
     $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
   } catch (e) { alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
@@ -313,9 +320,11 @@ async function loadMine() {
     $("mine").replaceChildren(...items.map(p => {
       const row = document.createElement("div"); row.className = "item";
       const info = document.createElement("div");
-      const a = document.createElement("a"); a.href = `/p/${p.id}`; a.textContent = T(p.name_ar || p.name_en, p.name_en || p.name_ar);
+      const a = document.createElement("a"); if (p.status === "live") a.href = `/p/${p.id}`; a.textContent = T(p.name_ar || p.name_en, p.name_en || p.name_ar);
       const st = document.createElement("div"); st.className = "stats";
-      st.textContent = `👀 ${p.views} · 📷 ${p.scans} · 🛒 ${p.order_clicks}`;
+      st.textContent = p.status === "pending" ? T("⏳ ينتظر موافقة الإدارة", "⏳ Waiting for approval")
+        : p.status === "review" ? T("🚩 مخفي للمراجعة بسبب بلاغات", "🚩 Hidden for review after reports")
+        : `👀 ${p.views} · 📷 ${p.scans} · 🛒 ${p.order_clicks}`;
       info.append(a, st);
       const hide = document.createElement("button"); hide.className = "ghost"; hide.textContent = T("إخفاء", "Hide");
       hide.onclick = async () => { if (!confirm(T("إخفاء هذا المنتج؟", "Hide this product?"))) return;

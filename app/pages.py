@@ -6,6 +6,7 @@ from .ai import CATEGORIES
 from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en
 from . import assistant_ui
 from . import dates as date_kinds
+from . import policy_page
 from .pwa import head_tags
 
 STYLE = """
@@ -50,6 +51,7 @@ STYLE = """
   .stat { background:#fff; border-radius:10px; padding:8px 12px; font-size:13px; }
   .stat b { display:block; font-size:20px; color:var(--palm); }
   footer { text-align:center; font-size:12px; color:var(--muted); padding:16px; }
+  footer a { color:inherit; }
   .thumbs { display:flex; gap:6px; padding:8px 12px 0; overflow-x:auto; }
   .thumbs button { border:2px solid transparent; border-radius:8px; padding:0; background:none; cursor:pointer; flex:0 0 auto; }
   .thumbs button.on { border-color:var(--date); }
@@ -119,7 +121,8 @@ def page(title: str, body: str, extra: str = "", title_english: str = "") -> str
             f"<title>{escape(title)}</title>{title_en(title_english or title)}{LANG_HEAD}"
             f"{head_tags('Dhafra Souq', '#7a3e1d')}{STYLE}{extra}</head><body>"
             "<script>document.documentElement.classList.add('js')</script>"
-            f"{body}<footer>{L('سوق الظفرة', 'Dhafra Souq')}</footer></body></html>")
+            f"{body}<footer>{L('سوق الظفرة', 'Dhafra Souq')} · "
+            f"<a href=\"/policy\">{L('الشروط والخصوصية', 'Terms &amp; privacy')}</a></footer></body></html>")
 
 
 STORE_STYLE = """
@@ -165,6 +168,14 @@ STORE_STYLE = """
                              .subchips { justify-content:stretch; } .subchips .sub { flex:1 1 auto; justify-content:center; } }
   .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
   .subchips[hidden] { display:none; }
+  .safe { background:#eef5ea; color:#2f5a2b; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.6; margin:12px 0 0; }
+  .report { margin:10px 0 0; font-size:14px; color:var(--muted); }
+  .report summary { cursor:pointer; padding:4px 0; }
+  .report form { display:flex; flex-direction:column; gap:8px; padding:10px 4px 4px; }
+  .report label { display:flex; gap:8px; align-items:center; color:var(--ink); }
+  .rbtn { align-self:flex-start; font:inherit; font-weight:600; border:0; border-radius:12px; padding:8px 14px; background:#b3261e; color:#fff; cursor:pointer; }
+  .rdone { color:var(--palm); margin:4px 0 0; }
+  .report [hidden] { display:none !important; }
   .variety { background:#f7efe0; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.7; }
   .variety span { color:var(--muted); }
   .subchips .sub { font:inherit; font-size:14px; color:var(--ink); background:#fffdf8; border:1.5px solid #d9cbb2;
@@ -340,6 +351,24 @@ STORE_SCRIPT = """<script>
   addEventListener('resize', function () { measure(); wrap(); });
   measure(); requestAnimationFrame(tick);
 })();
+(function () {
+  document.querySelectorAll('form[data-report]').forEach(function (f) {
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var b = f.querySelector('.rbtn'), done = f.querySelector('.rdone'), r = f.querySelector('input[name=reason]:checked');
+      b.disabled = true;
+      try {
+        if (location.protocol !== 'file:') {
+          var res = await fetch('/api/report', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({product_id: Number(f.getAttribute('data-report')), reason: r ? r.value : 'scam'})});
+          if (res.status === 429) { alert(T('بلاغات كثيرة، جرّب بعد شوي.', 'Too many reports, try again later.')); b.disabled = false; return; }
+          if (!res.ok) throw new Error(res.status);
+        }
+        f.querySelectorAll('label').forEach(function (l) { l.hidden = true; }); b.hidden = true; done.hidden = false;
+      } catch (x) { alert(T('ما وصل البلاغ، جرّب مرة ثانية.', "The report didn't go through, please try again.")); b.disabled = false; }
+    });
+  });
+})();
 </script>"""
 
 
@@ -446,6 +475,26 @@ def _variety_note(p) -> str:
             f'<span>{L(da, de)}</span></p>')
 
 
+REPORT_REASONS = (("scam", "احتيال أو نصب", "Scam or fraud"),
+                  ("wrong", "المنتج مب مثل الوصف", "Not as described"),
+                  ("not_owner", "الرقم مب حق البائع", "The number isn't the seller's"),
+                  ("offensive", "محتوى غير لائق", "Offensive content"))
+
+
+def _safety(p) -> str:
+    """Pay-on-pickup advice for the buyer, and a way to flag the listing."""
+    pid = p["id"]
+    radios = "".join(
+        f'<label><input type="radio" name="reason" value="{k}"{" checked" if n == 0 else ""}> {L(ar, en)}</label>'
+        for n, (k, ar, en) in enumerate(REPORT_REASONS))
+    return (f'<p class="safe">🔒 {L("للأمان: ادفع عند الاستلام، ولا تحوّل فلوس قبل ما تستلم المنتج.", "For your safety: pay when you receive it. Never transfer money before you get the product.")}</p>'
+            f'<details class="report"><summary>🚩 {L("بلّغ عن هذا المنتج", "Report this product")}</summary>'
+            f'<form data-report="{pid}">{radios}'
+            f'<button class="rbtn">{L("أرسل البلاغ", "Send report")}</button>'
+            f'<p class="rdone" hidden>✅ {L("شكراً، وصل بلاغك وبتراجعه إدارة السوق.", "Thanks — the souq team will review your report.")}</p>'
+            '</form></details>')
+
+
 def _product_block(p, slug: str | None = None) -> str:
     keys = p.keys()
     more = (f'<a class="share" style="text-align:center;text-decoration:none;color:var(--ink)" href="/s/{slug}">'
@@ -488,7 +537,7 @@ def _product_block(p, slug: str | None = None) -> str:
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f"{_variety_note(p)}{tip}{order}{share}{more}"
+        f"{_variety_note(p)}{tip}{order}{_safety(p)}{share}{more}"
         f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
         "</div></div>")
 
@@ -597,3 +646,9 @@ def whatsapp_order_link(producer: str, p, page_url: str, qty: int = 1, mode: str
                         lang: str = "ar") -> str:
     digits = "".join(ch for ch in producer if ch.isdigit())
     return f"https://wa.me/{digits}?text={quote(order_message(p, page_url, qty, mode, lang))}"
+
+
+def policy() -> str:
+    body = (_nav(solid=True) + '<main style="max-width:760px;margin:0 auto;padding:0 16px">'
+            + policy_page.body() + "</main>" + STORE_SCRIPT)
+    return page("الشروط والخصوصية · سوق الظفرة", body, STORE_STYLE + policy_page.STYLE, "Terms & privacy · Dhafra Souq")

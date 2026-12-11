@@ -497,3 +497,104 @@ def test_moving_reel_under_the_shop(client):
     home = client.get("/").text
     assert 'class="reel"' in home and 'class="reel-track"' in home and home.count('class="rcard"') >= 3
     assert "pointerdown" in home and home.index('class="reel"') < home.index('id="shop"')
+
+
+# --- Trust & safety -----------------------------------------------------------------------
+
+def _draft(client, key=KEY, text="رطب خلاص 45 درهم"):
+    return client.post("/api/listing", data={"seller_key": key, "text": text}).json()["id"]
+
+
+def test_new_seller_waits_for_admin_then_goes_live(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_KEY", "s3cret-admin-key")
+    pid = _draft(client)
+    r = client.post(f"/api/listing/{pid}/publish", json=publish_body()).json()
+    assert r["status"] == "pending"
+    assert client.get(f"/p/{pid}").status_code == 404           # not public yet
+    mine = client.post("/api/my", json={"seller_key": KEY}).json()
+    assert mine[0]["status"] == "pending"
+    assert client.get("/api/admin/overview").status_code == 401
+    assert client.get("/api/admin/overview", headers={"X-Admin-Key": "wrong"}).status_code == 401
+    H = {"X-Admin-Key": "s3cret-admin-key"}
+    o = client.get("/api/admin/overview", headers=H).json()
+    assert o["pending"][0]["contact"] == "+971501112233" and o["waiting_products"][0]["id"] == pid
+    assert client.post("/api/admin/seller", json={"contact": "+971501112233", "action": "approve"}, headers=H).json()["changed"] == 1
+    assert client.get(f"/p/{pid}").status_code == 200
+    pid2 = _draft(client)                                        # approved sellers publish straight away
+    assert client.post(f"/api/listing/{pid2}/publish", json=publish_body()).json()["status"] == "live"
+    # blocking takes everything down and stops new products
+    client.post("/api/admin/seller", json={"contact": "+971501112233", "action": "block"}, headers=H)
+    assert client.get(f"/p/{pid}").status_code == 404 and client.get(f"/p/{pid2}").status_code == 404
+    pid3 = _draft(client)
+    assert client.post(f"/api/listing/{pid3}/publish", json=publish_body()).status_code == 403
+    page = client.get("/admin")
+    assert page.status_code == 200 and "noindex" in page.text and "textContent" in page.text
+
+
+def test_whatsapp_seller_waits_for_admin(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_KEY", "k")
+    reply = publish(client)
+    assert "مراجعة" in reply and "/p/1" not in reply
+    assert client.get("/p/1").status_code == 404
+
+
+def test_reports_hide_product_after_three_people(client):
+    pid = _draft(client)
+    client.post(f"/api/listing/{pid}/publish", json=publish_body())
+    page = client.get(f"/p/{pid}").text
+    assert "ادفع عند الاستلام" in page and f'data-report="{pid}"' in page
+    assert client.post("/api/report", json={"product_id": pid, "reason": "nope"}).status_code == 400
+    for n, ip in enumerate(["1.1.1.1", "1.1.1.1", "2.2.2.2"]):
+        r = client.post("/api/report", json={"product_id": pid, "reason": "scam"}, headers={"X-Forwarded-For": ip})
+        assert r.status_code == 200 and r.json()["hidden"] is False      # same person twice counts once
+    r = client.post("/api/report", json={"product_id": pid, "reason": "wrong"}, headers={"X-Forwarded-For": "3.3.3.3"})
+    assert r.json()["hidden"] is True and client.get(f"/p/{pid}").status_code == 404
+
+
+def test_admin_restores_or_removes_reported_product(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_KEY", "k")
+    from app import db
+    db.decide_seller("+971501112233", "approved")
+    pid = _draft(client)
+    client.post(f"/api/listing/{pid}/publish", json=publish_body())
+    for ip in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
+        client.post("/api/report", json={"product_id": pid, "reason": "scam"}, headers={"X-Forwarded-For": ip})
+    H = {"X-Admin-Key": "k"}
+    rep = client.get("/api/admin/overview", headers=H).json()["reported"]
+    assert rep[0]["id"] == pid and rep[0]["reports"] == 3 and rep[0]["reasons"] == ["scam"]
+    client.post("/api/admin/product", json={"id": pid, "action": "keep"}, headers=H)
+    assert client.get(f"/p/{pid}").status_code == 200
+    assert client.get("/api/admin/overview", headers=H).json()["reported"] == []
+
+
+def test_rate_limits_headers_and_clean_photos(client, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "LIMIT_REPORT", main.Limiter(2, 600))
+    pid = _draft(client)
+    client.post(f"/api/listing/{pid}/publish", json=publish_body())
+    codes = [client.post("/api/report", json={"product_id": pid, "reason": "scam"},
+                         headers={"X-Forwarded-For": "9.9.9.9"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    h = client.get("/").headers
+    assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
+    # a fake "photo" that is really HTML is refused
+    bad = client.post("/api/listing", data={"seller_key": KEY, "text": "x"},
+                      files={"photo": ("p.jpg", b"<svg onload=alert(1)>", "image/jpeg")})
+    assert bad.status_code == 400
+    # real photos are re-saved without hidden location data
+    import io
+    from PIL import Image
+    im = Image.new("RGB", (40, 30), (200, 100, 0))
+    exif = Image.Exif(); exif[0x8825] = {2: (24.0, 0.0, 0.0)}   # GPS
+    buf = io.BytesIO(); im.save(buf, "JPEG", exif=exif)
+    d = client.post("/api/listing", data={"seller_key": KEY, "text": "تمر 20 درهم"},
+                    files={"photo": ("p.jpg", buf.getvalue(), "image/jpeg")}).json()
+    saved = Image.open(io.BytesIO(client.get(f"/media/{d['photos'][0]}").content))
+    assert 0x8825 not in saved.getexif()
+
+
+def test_policy_page(client):
+    r = client.get("/policy")
+    assert r.status_code == 200 and "الشروط والخصوصية" in r.text and "Terms &amp; privacy" in r.text
+    assert "ادفع عند الاستلام" in r.text and "GPS" in r.text and "OpenAI" in r.text
+    assert 'href="/policy"' in client.get("/").text and 'href="/policy"' in client.get("/sell").text
