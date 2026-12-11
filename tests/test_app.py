@@ -496,4 +496,4 @@ def test_moving_reel_under_the_shop(client):
     _souq(client)
     home = client.get("/").text
     assert 'class="reel"' in home and 'class="reel-track"' in home and home.count('class="rcard"') >= 3
-    assert "pointerdown" in home and "اكتشف السوق" in home
+    assert "pointerdown" in home and home.index('class="reel"') < home.index('id="shop"')

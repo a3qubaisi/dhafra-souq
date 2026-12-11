@@ -150,18 +150,17 @@ STORE_STYLE = """
   @keyframes bob { 50% { transform:translate(-50%, 8px); } }
   .shop { max-width:1200px; margin:0 auto; padding:10px 18px 50px; scroll-margin-top:70px; }
   .shop .chips { justify-content:center; margin-bottom:22px; }
-  .reel { padding:10px 0 46px; overflow:hidden; }
-  .reel-h { text-align:center; color:var(--date); font-size:24px; margin:0 0 6px; }
-  .reel-view { overflow:hidden; padding:46px 0 40px; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .reel { width:100vw; margin:22px -22px 0; overflow:hidden; text-align:start; }
+  .reel-view { overflow:hidden; padding:34px 0 34px; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .reel-view.drag { cursor:grabbing; }
-  .reel-track { display:flex; gap:22px; width:max-content; will-change:transform; }
+  .reel-track { display:flex; gap:64px; width:max-content; will-change:transform; }
   .rcard { flex:0 0 auto; width:190px; background:#fff; border-radius:20px; padding:10px 10px 12px; text-decoration:none; color:var(--ink);
            box-shadow:0 6px 18px rgba(60,30,10,.10); transform-origin:center; will-change:transform; text-align:center; }
   .rcard img { width:100%; aspect-ratio:1.3 / 1; object-fit:cover; border-radius:14px; display:block; pointer-events:none; }
   .rnoimg { display:flex; align-items:center; justify-content:center; aspect-ratio:1.3 / 1; background:#f3e9d6; border-radius:14px; font-size:44px; }
   .rcard b { display:block; margin:8px 0 2px; font-size:15px; } .rcard i { font-style:normal; color:var(--date); font-weight:700; font-size:14px; }
   html[dir=rtl] .rcard { direction:rtl; }
-  @media (max-width:699px) { .rcard { width:140px; } .reel-track { gap:14px; } .reel-view { padding:34px 0 30px; } }
+  @media (max-width:699px) { .rcard { width:140px; } .reel-track { gap:44px; } .reel-view { padding:30px 0 26px; } }
   @media (min-width:700px) { .shop .chips { justify-content:stretch; } .shop .chips .chip { flex:1 1 auto; text-align:center; white-space:nowrap; }
                              .subchips { justify-content:stretch; } .subchips .sub { flex:1 1 auto; justify-content:center; } }
   .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
@@ -303,7 +302,7 @@ STORE_SCRIPT = """<script>
   }
   originals.forEach(function (c) { track.appendChild(c.cloneNode(true)); });
   var cards = Array.prototype.slice.call(track.children);
-  var loopW = 0, off = 0, speed = 0.6, dragging = false, startX = 0, startOff = 0, moved = 0, resumeAt = 0;
+  var loopW = 0, off = 0, speed = 0.28, dragging = false, startX = 0, startOff = 0, moved = 0, resumeAt = 0;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function measure() {
     var n = originals.length, first = cards[0], twin = cards[n];
@@ -315,7 +314,7 @@ STORE_SCRIPT = """<script>
     var mid = view.getBoundingClientRect(); mid = mid.left + mid.width / 2;
     cards.forEach(function (c) {
       var r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid) / (r.width / (c._s || 1));
-      var k = Math.max(0, 1 - d / 1.6), sc = 1 + 0.32 * k;
+      var k = Math.max(0, 1 - d / 1.6), sc = 1 + 0.25 * k;
       c._s = sc; c.style.transform = 'scale(' + sc.toFixed(3) + ')'; c.style.zIndex = k > 0.5 ? 2 : 1;
       c.style.opacity = (0.7 + 0.3 * Math.min(1, k + 0.3)).toFixed(2);
     });
@@ -400,8 +399,8 @@ def _reel(products, slug_of=None) -> str:
         cards.append(f'<a class="rcard" href="{href}" draggable="false">{pic}<b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i></a>')
     if len(cards) < 3:
         return ""
-    return (f'<section class="reel"><h2 class="reel-h">{L("اكتشف السوق", "Discover the souq")}</h2>'
-            f'<div class="reel-view" dir="ltr"><div class="reel-track">{"".join(cards)}</div></div></section>')
+    return ('<div class="reel" role="region" aria-label="Products">'
+            f'<div class="reel-view" dir="ltr"><div class="reel-track">{"".join(cards)}</div></div></div>')
 
 
 def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str | None = None,
@@ -429,10 +428,9 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
-        +
+        + reel +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
         f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{subchips}{grid}</section>'
-        + reel
         + STORE_SCRIPT + assistant_ui.widget(catalog_json or []))
     return page("سوق الظفرة", body, STORE_STYLE, "Dhafra Souq")
 
