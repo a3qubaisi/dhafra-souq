@@ -174,10 +174,9 @@ STORE_STYLE = """
   .chip { background:rgba(255,255,255,.55); backdrop-filter:blur(6px); }
   .tiles { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
   .tile { position:relative; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
-          background:#fff; border:1px solid #efe4d1; text-decoration:none; color:var(--ink);
-          box-shadow:0 6px 18px rgba(60,30,10,.07); }
-  .tile .pic { display:block; aspect-ratio:1.25 / 1; background:#fff; padding:14px 14px 4px; overflow:hidden; box-sizing:border-box; }
-  .tile img { width:100%; height:100%; object-fit:contain; display:block; }
+          background:transparent; text-decoration:none; color:var(--ink); }
+  .tile .pic { display:block; aspect-ratio:1.25 / 1; background:transparent; padding:14px 14px 4px; overflow:hidden; box-sizing:border-box; }
+  .tile img { width:100%; height:100%; object-fit:contain; display:block; filter:drop-shadow(0 8px 10px rgba(60,30,10,.16)); }
   .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px;
                  background:#f6eddc; border-radius:16px; }
   .tile .cap { display:block; padding:10px 14px 13px; text-align:start; }
@@ -188,9 +187,12 @@ STORE_STYLE = """
   .tile.current { outline:3px solid var(--palm); outline-offset:2px; }
   .empty { text-align:center; color:var(--muted); padding:40px 0; }
   button { color:var(--ink); }
-  .tbadge { position:absolute; top:16px; inset-inline-end:16px; background:rgba(255,255,255,.94); color:#6b5a48;
+  .tile .prow { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:2px; }
+  .tile .prow i { margin-top:0 !important; white-space:nowrap; }
+  .tbadge { position:static; flex:0 0 auto; white-space:nowrap; background:rgba(255,255,255,.94); color:#6b5a48;
             font-size:12px; font-weight:600; padding:3px 10px; border-radius:12px; border:1px solid #eadfcb; z-index:1; }
   .tbadge.del { color:var(--palm); }
+  @media (max-width:420px) { .tbadge { font-size:11px; padding:2px 7px; } }
   .after { max-width:1200px; margin:0 auto 18px; padding:0 18px; display:grid; gap:12px; grid-template-columns:1fr; }
   .after > div { background:rgba(255,255,255,.65); border:1px solid rgba(122,62,29,.15); border-radius:18px; padding:14px 16px; }
   .after b { display:block; font-size:16px; color:var(--date); margin-bottom:4px; }
@@ -373,8 +375,8 @@ def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
     variety, sub = date_kinds.place(p)
     sub_attr = f' data-sub="{sub}"' if sub else ""
     return (f'<a class="tile reveal{" current" if current else ""}" data-cat="{escape(p["category"])}"{sub_attr} '
-            f'data-avail="{avail}" href="{href}"><span class="pic">{img}</span>{badge}'
-            f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><i>{price}</i>'
+            f'data-avail="{avail}" href="{href}"><span class="pic">{img}</span>'
+            f'<span class="cap"><b>{Le(p["name_ar"], p["name_en"])}</b><span class="prow"><i>{price}</i>{badge}</span>'
             f'<em>{WA_ICON}{L("طلب سريع بالواتساب", "Quick order on WhatsApp")}</em></span></a>')
 
 
