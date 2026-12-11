@@ -15,7 +15,7 @@ CATEGORIES = {
     "dates": ("Dates", "تمور"),
     "honey": ("Honey", "عسل"),
     "food": ("Food & sweets", "أطعمة وحلويات"),
-    "crafts": ("Handmade & Sadu", "مشغولات يدوية وسدو"),
+    "crafts": ("Handmade", "صناعات يدوية"),
     "perfume": ("Perfume & oud", "عطور وعود"),
     "farm": ("Farm produce", "منتجات المزارع"),
     "experience": ("Experiences & tours", "تجارب وجولات"),
