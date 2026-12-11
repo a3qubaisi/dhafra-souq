@@ -29,7 +29,7 @@ KEYWORDS = {
     "crafts": ["sadu", "craft", "weav", "handmade", "talli", "سدو", "حرف", "يدوي", "تلي", "خوص"],
     "experience": ["tour", "trip", "camel ride", "camp", "safari", "falcon", "guide",
                    "جولة", "رحلة", "مخيم", "سفاري", "صقر", "ركوب الهجن", "مرشد"],
-    "farm": ["vegetable", "tomato", "cucumber", "milk", "egg", "farm", "ezba", "camel milk", "عزبة", "عزب", "حلال", "نوق", "لبن", "روب", "سمن",
+    "farm": ["vegetable", "tomato", "cucumber", "milk", "egg", "farm", "ezba", "camel milk", "عزبة", "عزب", "حلال", "نوق", "بوش", "لبن", "روب", "سمن",
              "خضار", "طماط", "خيار", "حليب", "بيض", "مزرعة"],
     "food": ["luqaimat", "bread", "regag", "harees", "sweets", "cake", "coffee",
              "لقيمات", "خبز", "رقاق", "هريس", "حلويات", "قهوة", "بلاليط"],
