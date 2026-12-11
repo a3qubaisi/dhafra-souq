@@ -7,7 +7,6 @@ from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en
 from . import assistant_ui
 from . import dates as date_kinds
 from . import policy_page
-from . import payments
 from .pwa import head_tags
 
 STYLE = """
@@ -228,10 +227,6 @@ STORE_STYLE = """
   .orderbox details { margin:10px 0; font-size:13px; color:var(--muted); }
   .orderbox pre { white-space:pre-wrap; font-family:inherit; background:#f4f0e6; border-radius:10px; padding:10px; color:var(--ink); }
   .orderbox .btn { margin-top:6px; }
-  .paybtn { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; background:#000; color:#fff;
-            text-decoration:none; padding:13px; border-radius:12px; font-weight:700; }
-  .paybtn .paylogos { font-weight:600; opacity:.9; }
-  .paybtn small { font-size:11px; font-weight:600; background:#f2c94c; color:#000; border-radius:8px; padding:1px 7px; }
   .js .reveal { opacity:0; transform:translateY(28px); transition:opacity .7s ease, transform .7s ease; }
   .js .reveal.in { opacity:1; transform:none; }
   .profile { max-width:1200px; margin:0 auto; padding:96px 18px 10px; display:flex; align-items:center; gap:16px; }
@@ -294,8 +289,6 @@ STORE_SCRIPT = """<script>
             .concat(price == null ? [] : ['• السعر: ' + n(price) + ' درهم' + u + ' — المجموع ' + n(price * qty) + ' درهم'])
             .concat([m === 'pickup' ? '• بستلمه منك' : '• أبا توصيل للبيت', url]).join('\\n');
       btn.href = '/p/' + box.dataset.id + '/order?qty=' + qty + '&mode=' + m + '&lang=' + (en ? 'en' : 'ar');
-      var pay = box.querySelector('.paybtn');
-      if (pay) pay.href = '/p/' + box.dataset.id + '/pay?qty=' + qty + '&mode=' + m + '&lang=' + (en ? 'en' : 'ar');
     }
     box.querySelectorAll('[data-step]').forEach(function (b) {
       b.onclick = function () { qty = Math.min(99, Math.max(1, qty + Number(b.dataset.step))); draw(); };
@@ -503,8 +496,6 @@ REPORT_REASONS = (("scam", "احتيال أو نصب", "Scam or fraud"),
 
 def _safety() -> str:
     """Pay-on-pickup advice, right under the order button."""
-    if payments.enabled():
-        return (f'<p class="safe">🔒 {L("للأمان: ادفع عند الاستلام أو من زر الدفع هني، ولا تحوّل فلوس مباشرة للبائع قبل ما تستلم.", "For your safety: pay on delivery or with the pay button here. Never transfer money straight to the seller before you get it.")}</p>')
     return (f'<p class="safe">🔒 {L("للأمان: ادفع عند الاستلام، ولا تحوّل فلوس قبل ما تستلم المنتج.", "For your safety: pay when you receive it. Never transfer money before you get the product.")}</p>')
 
 
@@ -559,11 +550,7 @@ def _product_block(p, slug: str | None = None) -> str:
         '<button type="button" data-step="1" aria-label="+">+</button>'
         '<b class="total"></b></div>' + modes +
         f'<details><summary>{L("شوف رسالة الطلب", "Preview the order message")}</summary><pre class="preview"></pre></details>'
-        f'<a class="btn" href="/p/{p["id"]}/order?mode={default_mode}">{L("اطلب الآن على الواتساب", "Order now on WhatsApp")}</a>'
-        + (f'<a class="paybtn" href="/p/{p["id"]}/pay?mode={default_mode}">{L("ادفع الحين", "Pay now")} '
-           f'<span class="paylogos">Apple Pay · {L("بطاقة", "Card")}</span><small>{L("تجريبي", "Test")}</small></a>'
-           if payments.enabled() and price is not None and price >= 2 else "")
-        + '</div>')
+        f'<a class="btn" href="/p/{p["id"]}/order?mode={default_mode}">{L("اطلب الآن على الواتساب", "Order now on WhatsApp")}</a></div>')
     return (
         f'<div class="product">{_gallery(p)}<div class="body">'
         f'<div class="pbadges">{"".join(badges)}</div>'
@@ -654,8 +641,7 @@ def market_poster() -> str:
         f"{_PRINT_BAR}</body></html>")
 
 
-def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: str = "ar",
-                  paid_ref: str = "") -> str:
+def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: str = "ar") -> str:
     """Ready-made WhatsApp order: product, quantity, total and pickup/delivery."""
     price = p["price_aed"]
     num = lambda v: int(v) if float(v).is_integer() else round(v, 2)
@@ -666,8 +652,6 @@ def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: st
         if price is not None:
             lines.append(f"• Price: AED {num(price)}{unit} — total AED {num(price * qty)}")
         lines.append("• I'll pick it up from you" if mode == "pickup" else "• Please deliver it to my home")
-        if paid_ref:
-            lines.append(f"• ✅ Paid online (TEST mode) — ref {paid_ref}")
         lines.append(page_url)
     else:
         lines = ["السلام عليكم 👋 أبا أطلب من سوق الظفرة:",
@@ -675,8 +659,6 @@ def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: st
         if price is not None:
             lines.append(f"• السعر: {num(price)} درهم{unit} — المجموع {num(price * qty)} درهم")
         lines.append("• بستلمه منك" if mode == "pickup" else "• أبا توصيل للبيت")
-        if paid_ref:
-            lines.append(f"• ✅ دفعت أونلاين (وضع تجريبي) — رقم العملية {paid_ref}")
         lines.append(page_url)
     return "\n".join(lines)
 
@@ -691,23 +673,3 @@ def policy() -> str:
     body = (_nav(solid=True) + '<main style="max-width:760px;margin:0 auto;padding:0 16px">'
             + policy_page.body() + "</main>" + STORE_SCRIPT)
     return page("الشروط والخصوصية · سوق الظفرة", body, STORE_STYLE + policy_page.STYLE, "Terms & privacy · Dhafra Souq")
-
-
-def paid(p, ok: bool, amount: str, wa_link: str | None) -> str:
-    """After the Stripe test checkout: confirmation and a ready message to the seller."""
-    if ok:
-        inner = (f'<h1>✅ {L("تم الدفع", "Payment done")}</h1>'
-                 f'<p class="pill-test">{L("وضع تجريبي — ما انخصم أي مبلغ حقيقي", "Test mode — no real money was charged")}</p>'
-                 f'<p><b>{Le(p["name_ar"], p["name_en"])}</b><br>{escape(amount)}</p>'
-                 f'<p>{L("آخر خطوة: أرسل تأكيد الطلب للبائع عشان يجهزه لك.", "Last step: send the order to the seller so they can prepare it.")}</p>'
-                 f'<a class="btn" href="{escape(wa_link or "#")}">{L("📲 أرسل الطلب للبائع على الواتساب", "📲 Send the order to the seller on WhatsApp")}</a>')
-    else:
-        inner = (f'<h1>⚠️ {L("ما تم الدفع", "Payment not completed")}</h1>'
-                 f'<p>{L("ما انخصم شي. تقدر ترجع وتجرب مرة ثانية أو تطلب على الواتساب وتدفع عند الاستلام.", "Nothing was charged. Go back to try again, or order on WhatsApp and pay on delivery.")}</p>'
-                 + (f'<a class="btn" href="/p/{p["id"]}">{L("رجوع للمنتج", "Back to the product")}</a>' if p else ""))
-    body = (_nav(solid=True) + '<main style="max-width:520px;margin:0 auto;padding:110px 18px 30px;text-align:center">'
-            f'<div class="paidcard">{inner}</div></main>' + STORE_SCRIPT)
-    style = ("<style>.paidcard{background:#fff;border-radius:22px;padding:26px 20px;box-shadow:0 6px 18px rgba(60,30,10,.08)}"
-             ".paidcard h1{color:var(--date);margin:0 0 10px}.pill-test{display:inline-block;background:#fff4d6;"
-             "border:1px solid #f0d58a;border-radius:12px;padding:4px 12px;font-size:13px}</style>")
-    return page("الدفع · سوق الظفرة", body, STORE_STYLE + style, "Payment · Dhafra Souq")

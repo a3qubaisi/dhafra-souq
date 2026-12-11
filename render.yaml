@@ -23,5 +23,3 @@ services:
         sync: false
       - key: ADMIN_KEY
         generateValue: true
-      - key: STRIPE_SECRET_KEY
-        sync: false

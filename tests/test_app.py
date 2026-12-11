@@ -598,35 +598,3 @@ def test_policy_page(client):
     assert r.status_code == 200 and "الشروط والخصوصية" in r.text and "Terms &amp; privacy" in r.text
     assert "ادفع عند الاستلام" in r.text and "GPS" in r.text and "OpenAI" in r.text
     assert 'href="/policy"' in client.get("/").text and 'href="/policy"' in client.get("/sell").text
-
-
-def test_test_mode_payments(client, monkeypatch):
-    from app import main, payments
-    ids = _souq(client)
-    page = client.get(f"/p/{ids['dates']}").text
-    assert 'class="paybtn"' not in page                       # off without a key
-    assert client.get(f"/p/{ids['dates']}/pay").status_code == 404
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_live_nope")
-    assert not payments.enabled()                              # live keys are refused
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_abc")
-    calls = []
-
-    def fake(method, path, data=None):
-        calls.append((method, path, data))
-        if method == "POST":
-            return {"url": "https://checkout.stripe.com/c/pay/cs_test_123"}
-        return {"payment_status": "paid", "amount_total": 13500,
-                "metadata": {"product_id": str(ids["dates"]), "qty": "3", "mode": "delivery", "lang": "ar"}}
-    monkeypatch.setattr(payments, "_call", fake)
-    page = client.get(f"/p/{ids['dates']}").text
-    assert 'class="paybtn"' in page and "تجريبي" in page and "زر الدفع" in page
-    r = client.get(f"/p/{ids['dates']}/pay?qty=3&mode=delivery", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].startswith("https://checkout.stripe.com/")
-    data = calls[0][2]
-    assert data["line_items[0][price_data][currency]"] == "aed" and data["line_items[0][price_data][unit_amount]"] == "4500"
-    assert data["line_items[0][quantity]"] == "3" and "{CHECKOUT_SESSION_ID}" in data["success_url"]
-    done = client.get("/paid?session_id=cs_test_abcdef123456")
-    from urllib.parse import unquote
-    assert done.status_code == 200 and "تم الدفع" in done.text and "135 درهم" in done.text
-    assert "دفعت أونلاين" in unquote(done.text) and "971501112233" in done.text
-    assert client.get("/paid?session_id=bogus").status_code == 404

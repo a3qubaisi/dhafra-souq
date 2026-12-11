@@ -9,8 +9,6 @@ SECTIONS = [
          "Dhafra Souq shows products from Al Dhafra's farms and families and connects buyers straight to sellers on WhatsApp."),
         ("السوق ما يبيع ولا يشتري، وما يستلم فلوس، وما ياخذ عمولة. الاتفاق والدفع والتسليم كلها بين الزبون والبائع.",
          "The souq does not buy or sell, take payments or charge commission. Price, payment and delivery are agreed between buyer and seller."),
-        ("زر الدفع الإلكتروني (Apple Pay والبطاقات) حالياً تجريبي، وما ينخصم فيه أي مبلغ حقيقي.",
-         "The online pay button (Apple Pay and cards) is a test for now; no real money is charged."),
     ]),
     ("🏪", "شروط البائع", "Rules for sellers", [
         ("تبيع منتجاتك أنت، وتكتب الوصف والسعر والصور بصدق.",
