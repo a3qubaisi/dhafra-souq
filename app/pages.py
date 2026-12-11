@@ -168,14 +168,19 @@ STORE_STYLE = """
                              .subchips { justify-content:stretch; } .subchips .sub { flex:1 1 auto; justify-content:center; } }
   .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
   .subchips[hidden] { display:none; }
-  .safe { background:#eef5ea; color:#2f5a2b; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.6; margin:12px 0 0; }
-  .report { margin:10px 0 0; font-size:14px; color:var(--muted); }
-  .report summary { cursor:pointer; padding:4px 0; }
-  .report form { display:flex; flex-direction:column; gap:8px; padding:10px 4px 4px; }
-  .report label { display:flex; gap:8px; align-items:center; color:var(--ink); }
-  .rbtn { align-self:flex-start; font:inherit; font-weight:600; border:0; border-radius:12px; padding:8px 14px; background:#b3261e; color:#fff; cursor:pointer; }
+  .safe { background:#eef5ea; color:#2f5a2b; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.6; margin:12px 0; }
+  .rlink { display:block; margin:2px auto 0; font:inherit; font-size:13px; color:var(--muted); background:none; border:0;
+           text-decoration:underline; cursor:pointer; padding:6px; }
+  .rdialog { border:0; border-radius:20px; padding:20px; width:min(92vw, 380px); box-shadow:0 20px 50px rgba(0,0,0,.25); color:var(--ink); }
+  .rdialog::backdrop { background:rgba(20,10,5,.45); }
+  .rdialog h3 { margin:0 0 4px; color:var(--date); }
+  .rdialog form { display:flex; flex-direction:column; gap:10px; }
+  .rdialog label { display:flex; gap:8px; align-items:center; }
+  .rrow { display:flex; gap:8px; margin-top:6px; }
+  .rbtn { font:inherit; font-weight:600; border:0; border-radius:12px; padding:9px 16px; background:#b3261e; color:#fff; cursor:pointer; }
+  .rclose { font:inherit; border:1px solid #d9cbb2; border-radius:12px; padding:9px 16px; background:#fff; cursor:pointer; color:var(--ink); }
   .rdone { color:var(--palm); margin:4px 0 0; }
-  .report [hidden] { display:none !important; }
+  .rdialog [hidden] { display:none !important; }
   .variety { background:#f7efe0; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.7; }
   .variety span { color:var(--muted); }
   .subchips .sub { font:inherit; font-size:14px; color:var(--ink); background:#fffdf8; border:1.5px solid #d9cbb2;
@@ -352,10 +357,16 @@ STORE_SCRIPT = """<script>
   measure(); requestAnimationFrame(tick);
 })();
 (function () {
+  document.querySelectorAll('[data-open-report]').forEach(function (o) {
+    var d = o.nextElementSibling;
+    o.addEventListener('click', function () { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
+    d.querySelector('.rclose').addEventListener('click', function () { d.close ? d.close() : d.removeAttribute('open'); });
+  });
   document.querySelectorAll('form[data-report]').forEach(function (f) {
     f.addEventListener('submit', async function (e) {
       e.preventDefault();
       var b = f.querySelector('.rbtn'), done = f.querySelector('.rdone'), r = f.querySelector('input[name=reason]:checked');
+      var d = f.closest('dialog'), o = d && d.previousElementSibling;
       b.disabled = true;
       try {
         if (location.protocol !== 'file:') {
@@ -364,7 +375,9 @@ STORE_SCRIPT = """<script>
           if (res.status === 429) { alert(T('بلاغات كثيرة، جرّب بعد شوي.', 'Too many reports, try again later.')); b.disabled = false; return; }
           if (!res.ok) throw new Error(res.status);
         }
-        f.querySelectorAll('label').forEach(function (l) { l.hidden = true; }); b.hidden = true; done.hidden = false;
+        f.querySelectorAll('label, .muted, .rrow').forEach(function (l) { l.hidden = true; }); done.hidden = false;
+        if (o) { o.disabled = true; o.textContent = T('✅ وصل بلاغك', '✅ Reported'); }
+        setTimeout(function () { if (d && d.close) d.close(); }, 1600);
       } catch (x) { alert(T('ما وصل البلاغ، جرّب مرة ثانية.', "The report didn't go through, please try again.")); b.disabled = false; }
     });
   });
@@ -481,18 +494,25 @@ REPORT_REASONS = (("scam", "احتيال أو نصب", "Scam or fraud"),
                   ("offensive", "محتوى غير لائق", "Offensive content"))
 
 
-def _safety(p) -> str:
-    """Pay-on-pickup advice for the buyer, and a way to flag the listing."""
+def _safety() -> str:
+    """Pay-on-pickup advice, right under the order button."""
+    return (f'<p class="safe">🔒 {L("للأمان: ادفع عند الاستلام، ولا تحوّل فلوس قبل ما تستلم المنتج.", "For your safety: pay when you receive it. Never transfer money before you get the product.")}</p>')
+
+
+def _report(p) -> str:
+    """A small link at the bottom; the reasons open in their own window."""
     pid = p["id"]
     radios = "".join(
         f'<label><input type="radio" name="reason" value="{k}"{" checked" if n == 0 else ""}> {L(ar, en)}</label>'
         for n, (k, ar, en) in enumerate(REPORT_REASONS))
-    return (f'<p class="safe">🔒 {L("للأمان: ادفع عند الاستلام، ولا تحوّل فلوس قبل ما تستلم المنتج.", "For your safety: pay when you receive it. Never transfer money before you get the product.")}</p>'
-            f'<details class="report"><summary>🚩 {L("بلّغ عن هذا المنتج", "Report this product")}</summary>'
-            f'<form data-report="{pid}">{radios}'
-            f'<button class="rbtn">{L("أرسل البلاغ", "Send report")}</button>'
+    return (f'<button type="button" class="rlink" data-open-report>🚩 {L("بلّغ عن المنتج", "Report")}</button>'
+            f'<dialog class="rdialog"><form data-report="{pid}" method="dialog">'
+            f'<h3>🚩 {L("بلّغ عن هذا المنتج", "Report this product")}</h3>'
+            f'<p class="muted">{L("ليش تبلّغ؟", "Why are you reporting it?")}</p>{radios}'
+            f'<div class="rrow"><button class="rbtn">{L("أرسل البلاغ", "Send report")}</button>'
+            f'<button type="button" class="rclose">{L("إلغاء", "Cancel")}</button></div>'
             f'<p class="rdone" hidden>✅ {L("شكراً، وصل بلاغك وبتراجعه إدارة السوق.", "Thanks — the souq team will review your report.")}</p>'
-            '</form></details>')
+            '</form></dialog>')
 
 
 def _product_block(p, slug: str | None = None) -> str:
@@ -537,8 +557,9 @@ def _product_block(p, slug: str | None = None) -> str:
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f"{_variety_note(p)}{tip}{order}{share}{more}{_safety(p)}"
+        f"{_variety_note(p)}{tip}{order}{_safety()}{share}{more}"
         f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
+        f'{_report(p)}'
         "</div></div>")
 
 
