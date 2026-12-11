@@ -153,14 +153,14 @@ STORE_STYLE = """
   .reel { width:100vw; margin:22px -22px 0; overflow:hidden; text-align:start; }
   .reel-view { overflow:hidden; padding:34px 0 34px; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .reel-view.drag { cursor:grabbing; }
-  .reel-track { display:flex; gap:64px; width:max-content; will-change:transform; }
-  .rcard { flex:0 0 auto; width:190px; background:#fff; border-radius:20px; padding:10px 10px 12px; text-decoration:none; color:var(--ink);
-           box-shadow:0 6px 18px rgba(60,30,10,.10); transform-origin:center; will-change:transform; text-align:center; }
-  .rcard img { width:100%; aspect-ratio:1.3 / 1; object-fit:cover; border-radius:14px; display:block; pointer-events:none; }
+  .reel-track { display:flex; gap:44px; width:max-content; will-change:transform; }
+  .rcard { flex:0 0 auto; width:190px; background:transparent; padding:0; text-decoration:none; color:var(--ink);
+           transform-origin:center; will-change:transform; text-align:center; }
+  .rcard img { width:100%; aspect-ratio:1.3 / 1; object-fit:cover; border-radius:18px; box-shadow:0 6px 16px rgba(60,30,10,.12); display:block; pointer-events:none; }
   .rnoimg { display:flex; align-items:center; justify-content:center; aspect-ratio:1.3 / 1; background:#f3e9d6; border-radius:14px; font-size:44px; }
   .rcard b { display:block; margin:8px 0 2px; font-size:15px; } .rcard i { font-style:normal; color:var(--date); font-weight:700; font-size:14px; }
   html[dir=rtl] .rcard { direction:rtl; }
-  @media (max-width:699px) { .rcard { width:140px; } .reel-track { gap:44px; } .reel-view { padding:30px 0 26px; } }
+  @media (max-width:699px) { .rcard { width:140px; } .reel-track { gap:34px; } .reel-view { padding:30px 0 26px; } }
   @media (min-width:700px) { .shop .chips { justify-content:stretch; } .shop .chips .chip { flex:1 1 auto; text-align:center; white-space:nowrap; }
                              .subchips { justify-content:stretch; } .subchips .sub { flex:1 1 auto; justify-content:center; } }
   .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
@@ -314,7 +314,7 @@ STORE_SCRIPT = """<script>
     var mid = view.getBoundingClientRect(); mid = mid.left + mid.width / 2;
     cards.forEach(function (c) {
       var r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid) / (r.width / (c._s || 1));
-      var k = Math.max(0, 1 - d / 1.6), sc = 1 + 0.25 * k;
+      var k = Math.max(0, 1 - d / 1.4), sc = 1 + 0.2 * k;
       c._s = sc; c.style.transform = 'scale(' + sc.toFixed(3) + ')'; c.style.zIndex = k > 0.5 ? 2 : 1;
       c.style.opacity = (0.7 + 0.3 * Math.min(1, k + 0.3)).toFixed(2);
     });
@@ -422,8 +422,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
             else f'<p class="empty">{L("لا توجد منتجات بعد", "No products yet")}</p>')
     body = (
         _nav()
-        + '<section class="hero"><span class="deco a">🌴</span><span class="deco b">🐪</span>'
-        '<span class="deco c">🍯</span>'
+        + '<section class="hero"><span class="deco a">🌴</span>'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات المزارع — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and farm produce — order straight from the seller on WhatsApp.")}</p>'
