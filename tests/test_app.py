@@ -490,3 +490,10 @@ def test_date_subsections_and_varieties(client):
     assert ai.ask_rules("أبا رطب خلاص", cat)["product_ids"] == [1]
     assert "Khalas Rutab" in ai.ask_rules("khalas rutab please", cat, "en")["answer"]
     assert 'list="date-kinds"' in client.get("/sell").text
+
+
+def test_moving_reel_under_the_shop(client):
+    _souq(client)
+    home = client.get("/").text
+    assert 'class="reel"' in home and 'class="reel-track"' in home and home.count('class="rcard"') >= 3
+    assert "pointerdown" in home and "اكتشف السوق" in home
