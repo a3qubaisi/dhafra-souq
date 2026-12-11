@@ -1,4 +1,4 @@
-"""رفيج — the visible AI shopping assistant on every store page.
+"""AI Support — the visible AI shopping assistant on every store page.
 
 It asks the server (/api/ask, which uses the AI on the souq's own products). If the server can't be
 reached (weak signal in the desert, or the page saved as a file) the same rules run on the device,
@@ -25,7 +25,7 @@ STYLE = """
   .fab { position:fixed; right:18px; bottom:20px; z-index:30; width:62px; height:62px; border-radius:50%;
          cursor:pointer; padding:0; display:flex; align-items:center; justify-content:center;
          border:3px solid transparent; box-shadow:0 8px 22px rgba(60,30,10,.22);
-         background:linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, var(--palm), var(--date)) border-box;
+         background:linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, #ecd5a6, #c79a55) border-box;
          transition:opacity .2s, transform .2s; }
   .fab svg { width:30px; height:30px; }
   .fab .spark { position:absolute; top:-4px; right:-2px; font-size:16px; }
@@ -36,7 +36,15 @@ STYLE = """
            border-radius:22px 22px 0 0; padding:16px 16px 24px; display:none; box-shadow:0 -10px 30px rgba(0,0,0,.15); }
   .sheet.open, .sheet-bg.open { display:block; }
   .sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-  .sheet-head b { font-size:17px; color:var(--date); }
+  .sheet-head b { font-size:17px; color:var(--ink); display:block; }
+  .sheet-head small { color:var(--muted); font-size:12px; }
+  .hello { padding:18px 4px 14px; }
+  .hello p { margin:0 0 4px; font-size:19px; color:var(--ink); }
+  .hello h4 { margin:0; font-size:24px; line-height:1.35; font-weight:700; color:var(--ink); }
+  .hello h4.tw { color:#b8863b; min-height:1.35em; }
+  .hello h4.tw i { display:inline-block; width:2px; height:.9em; background:#b8863b; margin-inline-start:3px;
+                   vertical-align:-.1em; animation:blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
   .sheet-head button { border:0; background:none; font-size:22px; cursor:pointer; }
   .msg { border-radius:16px; padding:11px 14px; margin:8px 0; line-height:1.6; max-width:92%; }
   .msg.me { background:#e7efdc; margin-inline-start:auto; }
@@ -74,17 +82,18 @@ def widget(catalog: list[dict]) -> str:
                        "delivery": DELIVERY_WORDS}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return (
         STYLE
-        + f'<button type="button" class="fab" data-open-ask aria-label="Rafeej">{BUBBLE}<span class="spark">✨</span></button>'
+        + f'<button type="button" class="fab" data-open-ask aria-label="AI Support">{BUBBLE}</button>'
         '<div class="sheet-bg" data-close-ask></div>'
-        '<section class="sheet" role="dialog" aria-label="Rafeej" id="askSheet">'
-        f'<div class="sheet-head"><b>✨ {L("رفيج", "Rafeej")}</b>'
+        '<section class="sheet" role="dialog" aria-label="AI Support" id="askSheet">'
+        f'<div class="sheet-head"><div><b>AI Support</b><small>{L("سوق الظفرة", "Dhafra Souq")}</small></div>'
         '<button type="button" data-close-ask aria-label="Close">×</button></div>'
-        f'<div class="msg bot">{L("هلا والله! أنا رفيج ✨ مساعد سوق الظفرة الذكي. اسألني عن منتج أو سعر، أو خلني أجهز لك بوكس هدية.", "Hi! I&#39;m Rafeej ✨ Dhafra Souq&#39;s AI assistant. Ask me about a product or price, or let me put together a gift box.")}</div>'
+        f'<div class="hello"><p>{L("مرحبا!", "Hello!")}</p>'
+        f'<h4>{L("أقدر أساعدك في", "How can I help you with")}</h4><h4 class="tw" aria-live="polite"><span></span><i></i></h4></div>'
         '<div class="ask-chips">' + "".join(
             f'<button type="button" data-q-ar="{qa}" data-q-en="{qe}">{L(a, e)}</button>' for a, e, qa, qe in CHIPS)
         + '</div><div id="askLog"></div>'
         '<form class="ask-row" data-ask-form><input name="q" autocomplete="off" '
-        'data-ph-ar="اسأل عن منتج، سعر، أو هدية" data-ph-en="Ask about a product, price or gift">'
+        'data-ph-ar="اكتب رسالتك…" data-ph-en="Type a message…">'
         '<button type="button" class="ask-mic" data-mic aria-label="Speak">🎙️</button>'
         f'<button class="ask-go">{L("اسأل", "Ask")}</button></form></section>'
         f'<script type="application/json" id="souq-data">{data}</script>'
@@ -96,6 +105,30 @@ SCRIPT = r"""<script>
   var D = JSON.parse(document.getElementById('souq-data').textContent);
   var sheet = document.getElementById('askSheet'), bg = document.querySelector('.sheet-bg'), log = document.getElementById('askLog');
   var lang = function () { return document.documentElement.lang === 'en' ? 'en' : 'ar'; };
+  // Typewriter: cycles through the real products in the souq.
+  (function () {
+    var box = document.querySelector('.hello .tw span');
+    if (!box) return;
+    var i = 0, k = 0, del = false;
+    function names() {
+      var seen = {}, out = [];
+      (D.products || []).forEach(function (p) {
+        var n = lang() === 'en' ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en);
+        if (n && !seen[n]) { seen[n] = 1; out.push(n); }
+      });
+      return out.length ? out : [lang() === 'en' ? 'gifts' : 'الهدايا'];
+    }
+    function tick() {
+      var list = names(), w = list[i % list.length], end = lang() === 'en' ? '.' : '';
+      if (!del) { k++; box.textContent = w.slice(0, k) + (k >= w.length ? end : '');
+        if (k >= w.length) { del = true; return setTimeout(tick, 1400); } }
+      else { k--; box.textContent = w.slice(0, Math.max(k, 0));
+        if (k <= 0) { del = false; i++; return setTimeout(tick, 300); } }
+      setTimeout(tick, del ? 35 : 75);
+    }
+    document.addEventListener('souq-lang', function () { k = 0; del = false; });
+    tick();
+  })();
   var IMG = function (p) { return p.photo ? ((window.SOUQ_IMG && window.SOUQ_IMG(p.photo)) || '/media/' + p.photo) : null; };
   var LINK = function (p) { return (window.SOUQ_LINK && window.SOUQ_LINK(p)) || '/s/' + p.seller + '?p=' + p.id + '#p' + p.id; };
   var num = function (v) { return Number(v).toLocaleString('en-US'); };
@@ -193,7 +226,7 @@ SCRIPT = r"""<script>
 
   async function ask(q, audio) {
     open(); if (q) say('me', q);
-    var wait = say('bot thinking', lang() === 'en' ? 'Rafeej is thinking…' : 'رفيج يفكر…');
+    var wait = say('bot thinking', lang() === 'en' ? 'Thinking…' : 'لحظة…');
     try {
       if (location.protocol === 'file:') throw new Error('offline file');
       var fd = new FormData(); fd.append('q', q || ''); fd.append('lang', lang());
