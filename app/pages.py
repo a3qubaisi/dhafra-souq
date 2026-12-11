@@ -37,7 +37,7 @@ STYLE = """
   .product .media { background:#fff; }
   .product .media > img { width:auto; height:auto; max-width:100%; max-height:340px; margin:16px auto 4px; }
   .product .media > .ph { width:100%; display:block; }
-  .product .media > img { display:block; border-radius:14px; }
+  .product .media > img { display:block; }
   .share { display:block; width:100%; margin-top:10px; padding:12px; border:1px solid #d9cbb2; border-radius:12px;
            background:#fff; font-size:16px; font-family:inherit; cursor:pointer; }
   .gallery { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:4px; }
@@ -156,7 +156,7 @@ STORE_STYLE = """
   .reel-track { display:flex; gap:44px; width:max-content; will-change:transform; }
   .rcard { flex:0 0 auto; width:190px; background:transparent; padding:0; text-decoration:none; color:var(--ink);
            transform-origin:center; will-change:transform; text-align:center; }
-  .rcard img { width:100%; aspect-ratio:1.3 / 1; object-fit:cover; border-radius:18px; box-shadow:0 6px 16px rgba(60,30,10,.12); display:block; pointer-events:none; }
+  .rcard img { width:100%; aspect-ratio:1.3 / 1; object-fit:contain; filter:drop-shadow(0 8px 10px rgba(60,30,10,.18)); display:block; pointer-events:none; }
   .rnoimg { display:flex; align-items:center; justify-content:center; aspect-ratio:1.3 / 1; background:#f3e9d6; border-radius:14px; font-size:44px; }
   .rcard b { display:block; margin:8px 0 2px; font-size:15px; } .rcard i { font-style:normal; color:var(--date); font-weight:700; font-size:14px; }
   html[dir=rtl] .rcard { direction:rtl; }
@@ -176,8 +176,8 @@ STORE_STYLE = """
   .tile { position:relative; display:flex; flex-direction:column; border-radius:22px; overflow:hidden;
           background:#fff; border:1px solid #efe4d1; text-decoration:none; color:var(--ink);
           box-shadow:0 6px 18px rgba(60,30,10,.07); }
-  .tile .pic { display:block; aspect-ratio:1.45 / 1; background:#fff; padding:10px 10px 0; }
-  .tile img { width:100%; height:100%; object-fit:cover; display:block; border-radius:16px; }
+  .tile .pic { display:block; aspect-ratio:1.25 / 1; background:#fff; padding:14px 14px 4px; overflow:hidden; box-sizing:border-box; }
+  .tile img { width:100%; height:100%; object-fit:contain; display:block; }
   .tile .noimg { width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:64px;
                  background:#f6eddc; border-radius:16px; }
   .tile .cap { display:block; padding:10px 14px 13px; text-align:start; }
