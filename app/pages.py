@@ -537,7 +537,7 @@ def _product_block(p, slug: str | None = None) -> str:
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f"{_variety_note(p)}{tip}{order}{_safety(p)}{share}{more}"
+        f"{_variety_note(p)}{tip}{order}{share}{more}{_safety(p)}"
         f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
         "</div></div>")
 
