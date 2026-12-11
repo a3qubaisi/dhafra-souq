@@ -187,8 +187,6 @@ STORE_STYLE = """
   .pbadge { background:#f3ead8; color:var(--date); font-size:12.5px; font-weight:600; padding:4px 10px; border-radius:12px; }
   .pbadge.del { background:#e7efdc; color:var(--palm); }
   .tip { background:#fff8e6; border-radius:12px; padding:9px 12px; font-size:14px; }
-  .story { background:#f7f1e6; border-inline-start:4px solid var(--date); border-radius:12px; padding:10px 14px; margin:10px 0; }
-  .story b { color:var(--date); } .story p { margin:6px 0 0; line-height:1.7; }
   .orderbox { border:1px solid #eadfcb; border-radius:16px; padding:12px; margin:12px 0; background:#fffdf8; }
   .qty { display:flex; align-items:center; gap:8px; } .qty span { color:var(--muted); font-size:14px; }
   .qty button { width:36px; height:36px; border-radius:50%; border:1px solid #d9cbb2; background:#fff; font-size:18px; cursor:pointer; }
@@ -376,7 +374,7 @@ def _product_block(p, slug: str | None = None) -> str:
     share = ('<button class="share" onclick="(async()=>{const u=location.origin+\'/p/' + str(p["id"]) + '\';'
              'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
              'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
-             f'📤 {L("شارك مع أهلك وربعك", "Share with family and friends")}</button>')
+             f'📤 {L("شارك", "Share")}</button>')
     avail = p["avail"] if "avail" in keys and p["avail"] in ("pickup", "delivery", "both") else "pickup"
     badges = []
     if avail in ("pickup", "both"):
@@ -386,10 +384,7 @@ def _product_block(p, slug: str | None = None) -> str:
     tip_ar = p["tip_ar"] if "tip_ar" in keys else None
     tip_en = p["tip_en"] if "tip_en" in keys else None
     tip = f'<p class="tip">💡 {Le(tip_ar, tip_en)}</p>' if (tip_ar or tip_en) else ""
-    story = p["story"] if "story" in keys else None
-    shop = p["shop"] if "shop" in keys else None
-    story_html = (f'<div class="story"><b>🏡 {L("قصة البائع", "Meet the seller")}'
-                  f'{" · " + escape(shop) if shop else ""}</b><p>{escape(story)}</p></div>' if story else "")
+
     modes = ""
     if avail == "both":
         modes = ('<div class="modes">'
@@ -414,7 +409,7 @@ def _product_block(p, slug: str | None = None) -> str:
         f'<h2 style="margin:0 0 8px">{Le(p["name_ar"], p["name_en"])}</h2>'
         f'<p class="price">{_price(p)}</p>'
         f'<p>{Le(p["description_ar"], p["description_en"])}</p>'
-        f"{_variety_note(p)}{tip}{story_html}{order}{share}{more}"
+        f"{_variety_note(p)}{tip}{order}{share}{more}"
         f'<p class="muted">{L("الطلب يتم مباشرة مع البائع في الظفرة، بدون عمولة.", "You order directly from the seller in Al Dhafra, with no commission.")}</p>'
         "</div></div>")
 

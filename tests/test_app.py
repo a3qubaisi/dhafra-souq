@@ -407,7 +407,7 @@ def test_rafeej_answers_from_catalog_only(client):
 def test_product_card_story_tip_order_message(client):
     ids = _souq(client)
     page = client.get(f"/p/{ids['dates']}").text
-    assert "مزرعتنا في ليوا" in page and "قصة البائع" in page and "💡" in page
+    assert "مزرعتنا في ليوا" not in page and "قصة البائع" not in page and "💡" in page and "📤" in page
     assert 'class="modes"' in page and "توصيل للبيت" in page and 'class="orderbox"' in page
     r = client.get(f"/p/{ids['dates']}/order?qty=3&mode=delivery&lang=ar", follow_redirects=False)
     from urllib.parse import unquote

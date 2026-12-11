@@ -146,8 +146,6 @@ SELL_HTML = """<!DOCTYPE html>
       <h2>{{متى يقدر الزبون يطلب؟|When can customers order?}}</h2>
       <label class="check"><input type="checkbox" id="pickup" checked><span>🏪 {{الزبون يستلم مني (من محلي أو مزرعتي)|Customers pick up from me (my shop or farm)}}</span></label>
       <label class="check"><input type="checkbox" id="delivery"><span>🚚 {{أوصّله للبيت (الطلب على الواتساب)|I deliver to homes (order on WhatsApp)}}</span></label>
-      <label class="f">🏡 {{قصتك (اختياري): عن مزرعتك أو أسرتك، بكلامك|Your story (optional): about your farm or family, in your words}}</label>
-      <textarea id="story" maxlength="400" data-ph-ar="مثال: مزرعتنا في ليوا من أيام الوالد، ونقطف الرطب بأيدينا كل صبح" data-ph-en="e.g. Our farm in Liwa has been in the family for generations; we pick the dates by hand"></textarea>
     </div>
     <div class="card">
       <h2>{{٤. محلك ورقم واتساب|4. Your shop and WhatsApp number}}</h2>
@@ -283,7 +281,6 @@ document.querySelectorAll("[data-style]").forEach(b => b.addEventListener("click
   } catch (e) { alert(T("ما قدرنا نعيد الكتابة، حاول مرة ثانية", "Couldn't rewrite, please try again")); }
   b.innerHTML = old; all.forEach(x => x.disabled = false);
 }));
-$("story").value = store("souq_story", "");
 $("delivery").checked = store("souq_delivery", false) === true;
 
 $("back").addEventListener("click", () => { $("step2").classList.add("hidden"); $("step1").classList.remove("hidden"); });
@@ -291,14 +288,14 @@ $("back").addEventListener("click", () => { $("step2").classList.add("hidden"); 
 $("publish").addEventListener("click", async () => {
   $("publish").disabled = true;
   const body = {seller_key: key, whatsapp: $("whatsapp").value, consent: $("consent").checked, shop: $("shop").value,
-                pickup: $("pickup").checked, delivery: $("delivery").checked, story: $("story").value};
+                pickup: $("pickup").checked, delivery: $("delivery").checked};
   for (const f of FIELDS) body[f] = $(f).value;
   body.price_aed = body.price_aed === "" ? null : Number(body.price_aed);
   try {
     const r = await fetch(`/api/listing/${draftId}/publish`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     if (!r.ok) throw new Error((await r.json()).detail || "");
     const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value);
-    save("souq_story", $("story").value); save("souq_delivery", $("delivery").checked); lastUrl = d.url;
+    save("souq_delivery", $("delivery").checked); lastUrl = d.url;
     $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
     $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
   } catch (e) { alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
