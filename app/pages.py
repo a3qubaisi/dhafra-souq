@@ -150,6 +150,8 @@ STORE_STYLE = """
   @keyframes bob { 50% { transform:translate(-50%, 8px); } }
   .shop { max-width:1200px; margin:0 auto; padding:10px 18px 50px; scroll-margin-top:70px; }
   .shop .chips { justify-content:center; margin-bottom:22px; }
+  @media (min-width:700px) { .shop .chips { justify-content:stretch; } .shop .chips .chip { flex:1 1 auto; text-align:center; white-space:nowrap; }
+                             .subchips { justify-content:stretch; } .subchips .sub { flex:1 1 auto; justify-content:center; } }
   .subchips { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:-8px 0 22px; }
   .subchips[hidden] { display:none; }
   .variety { background:#f7efe0; border-radius:12px; padding:10px 14px; font-size:14px; line-height:1.7; }
