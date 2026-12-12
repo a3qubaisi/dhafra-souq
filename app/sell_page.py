@@ -123,7 +123,7 @@ SELL_HTML = """<!DOCTYPE html>
     </form>
     <p class="hint">{{نسيت كلمة السر؟ كلّم إدارة السوق وبيعطونك كلمة سر جديدة.|Forgot your password? Contact the souq team for a new one.}}</p>
   </section>
-  <div id="whoCard" class="card who hidden"><span>👤 <b id="whoPhone"></b> <span id="whoShop" class="hint"></span></span>
+  <div id="whoCard" class="card who hidden"><span>👤 <b id="whoPhone" dir="ltr"></b> <span id="whoShop" class="hint"></span></span>
     <button type="button" class="ghost" id="logout">{{خروج|Sign out}}</button></div>
   <div id="waitNote" class="wait hidden">⏳ {{حسابك جديد: أول منتج بينزل في السوق بعد موافقة الإدارة، وبعدها تنشر على طول.|New account: your first product appears after the souq team approves it; after that you publish straight away.}}</div>
   <div class="intro">
