@@ -314,6 +314,14 @@ async def telegram_update(request: Request):
 
 
 @app.on_event("startup")
+def load_samples() -> None:
+    from . import seed
+    added = seed.load(media_dir())
+    if added:
+        logging.info("Loaded %s sample products", added)
+
+
+@app.on_event("startup")
 def connect_telegram() -> None:
     if base_url():
         telegram.set_webhook(base_url() + "/telegram")

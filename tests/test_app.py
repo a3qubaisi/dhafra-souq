@@ -670,3 +670,18 @@ def test_old_phone_products_join_the_account_and_admin_reset(client, monkeypatch
 def test_session_cookie_is_secure_on_https(client):
     r = client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
     assert "secure" in r.headers["set-cookie"].lower()
+
+
+def test_sample_products_load_once_on_render(tmp_path, monkeypatch):
+    from app import seed, db
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("SEED_CONTACT", "+971500000001")
+    media = tmp_path / "m"; media.mkdir()
+    assert seed.load(media) == 10
+    assert seed.load(media) == 0                                  # only when empty
+    live = db.live_products()
+    assert len(live) == 10 and all(p["contact"] == "+971500000001" for p in live)
+    assert (media / live[0]["photo"]).is_file()
+    assert db.seller_status("+971500000001") == "approved"
+    monkeypatch.delenv("RENDER")
+    assert not seed.wanted()                                      # off locally and in tests
