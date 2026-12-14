@@ -3,6 +3,9 @@
 **Tatweer Hackathon Edition 2 · Track 2: Community**
 Team Lafy: Abdulla Alqubaisi, Eissa Alqubaisi, Reem Alqubaisi
 
+**▶️ Demo video:** [docs/demo.mp4](docs/demo.mp4) — a real run of the working app on a phone (recorded with the same code that is deployed).
+
+
 Hundreds of thousands of people visit Al Dhafra every year, with Liwa Festival the
 biggest event, but most of what they spend leaves when they do. Dhafra Souq lets any
 farm or family business in Al Dhafra put a product online in one minute from WhatsApp,
