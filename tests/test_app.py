@@ -686,3 +686,17 @@ def test_sample_products_load_once_on_render(tmp_path, monkeypatch):
     assert db.seller_status("+971500000001") == "approved"
     monkeypatch.delenv("RENDER")
     assert not seed.wanted()                                      # off locally and in tests
+
+
+def test_named_section_beats_description_words():
+    from app.ai import ask_rules
+    tour = {"id": 1, "category": "experience", "name_ar": "جولة بوش في الرملة", "name_en": "Camel ride",
+            "description_ar": "جولة مع قهوة عربية وتمر", "description_en": "with coffee and dates", "price_aed": 200}
+    dates = {"id": 2, "category": "dates", "name_ar": "تمر مجدول", "name_en": "Medjool dates",
+             "description_ar": "", "description_en": "", "price_aed": 60}
+    milk = {"id": 3, "category": "farm", "name_ar": "حليب بوش", "name_en": "Camel milk",
+            "description_ar": "", "description_en": "", "price_aed": 30}
+    got = [p["id"] for p in ask_rules("ابا تمر", [tour, dates, milk])["products"]]
+    assert got == [2]
+    got = {p["id"] for p in ask_rules("ابا بوش", [tour, dates, milk])["products"]}
+    assert got == {1, 3}

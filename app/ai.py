@@ -285,6 +285,12 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
     matched = [p for p in pool if score(p) > 0]
     if cats or (matched and not gift):
         pool = matched or pool
+    if cats and not gift:
+        # A named section wins: "تمر" in a camel tour's description must not pull the tour into a dates answer.
+        def named(p):
+            name = _norm(" ".join(str(p.get(k) or "") for k in ("name_ar", "name_en")))
+            return any(t in name for t in tokens)
+        pool = [p for p in pool if p.get("category") in cats or named(p)] or pool
     pool.sort(key=lambda p: (-score(p), p.get("price_aed") or 0))
     ar = lang != "en"
     if not gift:

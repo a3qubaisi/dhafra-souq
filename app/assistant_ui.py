@@ -253,6 +253,13 @@ SCRIPT = r"""<script>
     if (delivery) pool = pool.filter(function (p) { return p.avail === 'delivery' || p.avail === 'both'; });
     var matched = pool.filter(function (p) { return score(p) > 0; });
     if (cats.length || (matched.length && !gift)) pool = matched.length ? matched : pool;
+    if (cats.length && !gift) {
+      var inCat = pool.filter(function (p) {
+        var name = norm([p.name_ar, p.name_en].join(' '));
+        return cats.indexOf(p.category) >= 0 || tokens.some(function (k) { return name.indexOf(k) >= 0; });
+      });
+      if (inCat.length) pool = inCat;
+    }
     pool.sort(function (a, b) { return score(b) - score(a) || (a.price_aed || 0) - (b.price_aed || 0); });
     if (!gift) { var about = dateAnswer(q, ar); if (about) return about; }
     if (gift) {

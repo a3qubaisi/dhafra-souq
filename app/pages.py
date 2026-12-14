@@ -237,9 +237,9 @@ STORE_STYLE = """
   .profile p { margin:4px 0 0; color:var(--muted); }
   .featured { max-width:1200px; margin:18px auto 8px; padding:0 18px; scroll-margin-top:80px; }
   .section-title { max-width:1200px; margin:26px auto 12px; padding:0 18px; font-size:18px; }
-  @media (max-width:699px) { .shop .chips { flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start;
-                               margin:0 -18px 18px; padding:0 18px 4px; scrollbar-width:none; }
-                               .shop .chips::-webkit-scrollbar { display:none; } .chip { white-space:nowrap; } }
+  @media (max-width:699px) { .shop .chips { flex-wrap:wrap; gap:7px; margin:0 0 18px; }
+                               .shop .chips .chip { flex:1 1 auto; text-align:center; white-space:nowrap;
+                                                    padding:7px 10px; font-size:13.5px; } }
   @media (min-width:700px) { .tiles { grid-template-columns:repeat(3, 1fr); gap:16px; } }
   @media (min-width:1000px) { .tiles { grid-template-columns:repeat(4, 1fr); gap:20px; } .profile h1 { font-size:34px; } }
   @media (prefers-reduced-motion:reduce) { .js .reveal { opacity:1; transform:none; transition:none; }
@@ -321,7 +321,7 @@ STORE_SCRIPT = """<script>
   }
   originals.forEach(function (c) { track.appendChild(c.cloneNode(true)); });
   var cards = Array.prototype.slice.call(track.children);
-  var loopW = 0, off = 0, speed = 0.28, dragging = false, startX = 0, startOff = 0, moved = 0, resumeAt = 0;
+  var loopW = 0, off = 0, speed = 0.55, dragging = false, startX = 0, startOff = 0, moved = 0, resumeAt = 0;
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function measure() {
     var n = originals.length, first = cards[0], twin = cards[n];
@@ -338,8 +338,10 @@ STORE_SCRIPT = """<script>
       c.style.opacity = (0.7 + 0.3 * Math.min(1, k + 0.3)).toFixed(2);
     });
   }
+  var last = 0;
   function tick(t) {
-    if (!dragging && !still && t > resumeAt && !document.hidden) { off += speed; wrap(); }
+    var dt = last ? Math.min(t - last, 50) : 16.67; last = t;
+    if (!dragging && !still && t > resumeAt && !document.hidden) { off += speed * dt / 16.67; wrap(); }
     paint(); requestAnimationFrame(tick);
   }
   view.addEventListener('pointerdown', function (e) {
