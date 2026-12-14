@@ -674,6 +674,7 @@ def test_session_cookie_is_secure_on_https(client):
 
 def test_sample_products_load_once_on_render(tmp_path, monkeypatch):
     from app import seed, db
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "seed.db"))
     monkeypatch.setenv("RENDER", "true")
     monkeypatch.setenv("SEED_CONTACT", "+971500000001")
     media = tmp_path / "m"; media.mkdir()

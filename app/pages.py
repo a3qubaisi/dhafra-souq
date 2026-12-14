@@ -153,6 +153,7 @@ STORE_STYLE = """
   @keyframes bob { 50% { transform:translate(-50%, 8px); } }
   .shop { max-width:1200px; margin:0 auto; padding:10px 18px 50px; scroll-margin-top:70px; }
   .shop .chips { justify-content:center; margin-bottom:22px; }
+  .logo-ic { width:30px; height:30px; border-radius:8px; vertical-align:middle; margin-inline-end:4px; box-shadow:0 2px 6px rgba(60,30,10,.18); }
   .reel { width:100vw; margin:22px -22px 0; overflow:hidden; text-align:start; }
   .reel-view { overflow:hidden; padding:34px 0 34px; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .reel-view.drag { cursor:grabbing; }
@@ -423,7 +424,7 @@ def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
 
 
 def _nav(solid: bool = False) -> str:
-    return (f'<nav class="top{" solid keep" if solid else ""}"><a class="logo" href="/">🌴 '
+    return (f'<nav class="top{" solid keep" if solid else ""}"><a class="logo" href="/"><img class="logo-ic" src="/icon-64.png" alt="" width="30" height="30"> '
             f'{L("سوق الظفرة", "Dhafra Souq")}</a><div class="right">{TOGGLE}'
             f'<a class="pill" href="/sell">{L("بيع منتجاتك", "Sell")}</a></div></nav>')
 

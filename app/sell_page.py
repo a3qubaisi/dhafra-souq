@@ -101,7 +101,7 @@ SELL_HTML = """<!DOCTYPE html>
 </head>
 <body class="out">
 <header>
-  <div><h1>🌴 {{البيع في سوق الظفرة|Sell on Dhafra Souq}}</h1></div>
+  <div><h1><img src="/icon-64.png" alt="" width="30" height="30" style="width:30px;height:30px;border-radius:8px;vertical-align:middle;margin-inline-end:4px"> {{البيع في سوق الظفرة|Sell on Dhafra Souq}}</h1></div>
   <div class="hdr">""" + TOGGLE + """<a href="/">🛍️ {{السوق|Shop}}</a></div>
 </header>
 <main>

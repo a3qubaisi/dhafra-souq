@@ -27,7 +27,7 @@ logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Dhafra Souq")
 pwa.register(app, name="Dhafra Souq · سوق الظفرة", short="Dhafra Souq",
              description="Buy directly from Al Dhafra's farms and family businesses.",
-             color="#7a3e1d", background="#f6eddc", start_url="/", shell=["/", "/sell"])
+             color="#7a3e1d", background="#f6eddc", start_url="/", shell=["/", "/sell"], version="v2")
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):

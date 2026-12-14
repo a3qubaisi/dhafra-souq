@@ -36,8 +36,9 @@ HEAD_TAGS = (
     '<meta name="apple-mobile-web-app-capable" content="yes">'
     '<meta name="mobile-web-app-capable" content="yes">'
     '<meta name="apple-mobile-web-app-title" content="{short}">'
-    '<link rel="apple-touch-icon" href="/icon-192.png">'
-    '<link rel="icon" href="/icon-192.png">'
+    '<link rel="apple-touch-icon" href="/icon-180.png">'
+    '<link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png">'
+    '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">'
 )
 
 REGISTER_SW = (
@@ -56,8 +57,10 @@ def register(app: FastAPI, *, name: str, short: str, description: str, color: st
         "name": name, "short_name": short, "description": description,
         "start_url": start_url, "scope": "/", "display": "standalone",
         "background_color": background, "theme_color": color, "lang": "ar", "dir": "auto",
-        "icons": [{"src": f"/icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png",
-                   "purpose": "any maskable"} for s in (192, 512)],
+        "icons": [{"src": f"/icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png", "purpose": "any"}
+                  for s in (192, 512)]
+                 + ([{"src": f"/maskable-{s}.png", "sizes": f"{s}x{s}", "type": "image/png", "purpose": "maskable"}
+                     for s in (192, 512)] if (STATIC / "icon-mask-512.png").is_file() else []),
     }
     worker = SERVICE_WORKER % {"cache": f"{short}-{version}", "shell": json.dumps(shell)}
 
@@ -74,6 +77,13 @@ def register(app: FastAPI, *, name: str, short: str, description: str, color: st
     @app.get("/icon-{size}.png", include_in_schema=False)
     def icon(size: int):
         path = STATIC / f"icon-{size}.png"
+        if size not in (64, 180, 192, 512) or not path.is_file():
+            raise HTTPException(status_code=404)
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/maskable-{size}.png", include_in_schema=False)
+    def icon_mask(size: int):
+        path = STATIC / f"icon-mask-{size}.png"
         if size not in (192, 512) or not path.is_file():
             raise HTTPException(status_code=404)
-        return FileResponse(path, media_type="image/png")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
