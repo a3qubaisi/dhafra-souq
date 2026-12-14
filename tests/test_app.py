@@ -696,7 +696,7 @@ def test_named_section_beats_description_words():
              "description_ar": "", "description_en": "", "price_aed": 60}
     milk = {"id": 3, "category": "farm", "name_ar": "حليب بوش", "name_en": "Camel milk",
             "description_ar": "", "description_en": "", "price_aed": 30}
-    got = [p["id"] for p in ask_rules("ابا تمر", [tour, dates, milk])["products"]]
+    got = ask_rules("ابا تمر", [tour, dates, milk])["product_ids"]
     assert got == [2]
-    got = {p["id"] for p in ask_rules("ابا بوش", [tour, dates, milk])["products"]}
+    got = set(ask_rules("ابا بوش", [tour, dates, milk])["product_ids"])
     assert got == {1, 3}
