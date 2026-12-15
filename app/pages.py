@@ -491,9 +491,9 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
     body = (
         _nav(icon=False)
         + '<section class="hero">'
-        f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
+        f'<p class="eyebrow reveal">{L("منتجات من مزارع وأسر الظفرة", "Products from Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="sr-only">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
-        f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات العزب — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and ezba produce — order straight from the seller on WhatsApp.")}</p>'
+        f'<p class="lead reveal">{L("اطلب مباشرة من البائع على الواتساب", "Order straight from the seller on WhatsApp")}</p>'
         + reel +
         '<a class="cue" href="#shop" aria-label="Scroll to products">⌄</a></section>'
         f'<section class="shop" id="shop"><div class="chips reveal">{"".join(chips)}</div>{subchips}{grid}</section>'
