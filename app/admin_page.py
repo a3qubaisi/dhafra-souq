@@ -71,7 +71,7 @@ PAGE = """<!DOCTYPE html>
   function img(p) { var i = el('img'); i.alt = ''; i.loading = 'lazy'; if (p.photo) i.src = '/media/' + encodeURIComponent(p.photo); return i; }
   function productLine(p) {
     var g = el('div', 'grow'); g.append(el('b', null, (T(p.name_ar, p.name_en) || p.name_ar || p.name_en || '') ));
-    g.append(el('span', 'muted', (p.price_aed != null ? p.price_aed + ' ' + T('درهم', 'AED') : '') + (p.shop ? ' · ' + p.shop : '')));
+    g.append(el('span', 'muted', (p.price_aed != null ? p.price_aed + ' ' + T('درهم', 'AED') : '') + (p.shop ? ' · ' + (T(p.shop, p.shop_en || p.shop)) : '')));
     return g;
   }
   async function act(path, body, ask) {

@@ -64,3 +64,19 @@ def fill(html: str) -> str:
 
 def title_en(text: str) -> str:
     return f'<meta name="title-en" content="{escape(text)}">'
+
+
+_UNITS = [("ربع كيلو", "¼ kg"), ("نص كيلو", "½ kg"), ("نصف كيلو", "½ kg"), ("كيلوغرام", "kg"), ("كيلوجرام", "kg"),
+          ("كيلو", "kg"), ("كجم", "kg"), ("كغ", "kg"), ("غرام", "g"), ("جرام", "g"), ("جم", "g"), ("لتر", "L"),
+          ("مل", "ml"), ("تولة", "tola"), ("توله", "tola"), ("للشخص", "person"), ("الشخص", "person"), ("شخص", "person"),
+          ("حبة", "piece"), ("حبه", "piece"), ("قطعة", "piece"), ("علبة", "box"), ("بوكس", "box"), ("صندوق", "box"),
+          ("كرتون", "carton"), ("زجاجة", "bottle"), ("قارورة", "bottle"), ("ساعة", "hour"), ("رحلة", "trip"),
+          ("يوم", "day"), ("سلة", "basket"), ("ربطة", "bundle"), ("كيس", "bag"), ("درزن", "dozen"), ("متر", "m")]
+
+
+def unit_en(unit: str) -> str:
+    """The seller's unit for English visitors: "1 كيلو" → "1 kg", "للشخص" → "person"."""
+    u = str(unit or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")).strip()
+    for ar, en in _UNITS:
+        u = u.replace(ar, en)
+    return " ".join(u.replace("ال", "").split()) if re.search(r"[\u0600-\u06FF]", u) is None else str(unit or "")

@@ -121,6 +121,31 @@ def _client():
     return OpenAI()
 
 
+def shop_english(shop: str) -> str | None:
+    """English name of a shop or farm for English visitors ("مزرعة الظفرة للتمور" → "Al Dhafra Dates Farm").
+    Latin names stay as they are; without AI an Arabic name is kept as the seller wrote it."""
+    shop = " ".join(str(shop or "").split())[:60]
+    if not shop:
+        return None
+    if not re.search(r"[\u0600-\u06FF]", shop):
+        return shop
+    client = _client()
+    if client is None:
+        return None
+    try:
+        resp = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), temperature=0,
+            messages=[{"role": "system", "content": "Give the English name of this UAE shop, farm or family business, "
+                       "as it would appear on an English sign (translate common words, transliterate proper names, "
+                       "e.g. مزرعة الظفرة للتمور → Al Dhafra Dates Farm, بيت السدو → Bait Al Sadu). Reply with the name only."},
+                      {"role": "user", "content": shop}])
+        out = " ".join((resp.choices[0].message.content or "").replace('"', "").split())[:60]
+        return out if out and not re.search(r"[\u0600-\u06FF]", out) else None
+    except Exception as exc:
+        log.warning("Shop name translation failed: %s", exc)
+        return None
+
+
 def audio_ext(content_type: str) -> str:
     """File extension Whisper understands, from e.g. 'audio/webm;codecs=opus'."""
     sub = (content_type or "").split(";")[0].split("/")[-1].strip().lower()

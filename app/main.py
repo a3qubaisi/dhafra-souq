@@ -465,7 +465,8 @@ async def api_publish(product_id: int, request: Request):
     status = gate(contact, shop)
     if not db.publish(product_id, producer, fields, contact, shop, status):
         raise HTTPException(status_code=404, detail="Listing not found")
-    extras = {"story": story or None, "avail": avail}
+    extras = {"story": story or None, "avail": avail,
+              "shop_en": await run_in_threadpool(ai.shop_english, shop) if shop else None}
     for key in ("tip_ar", "tip_en"):
         if key in body:
             extras[key] = str(body.get(key) or "").strip()[:200]
@@ -607,7 +608,7 @@ def home(category: str | None = None, avail: str | None = None):
 
 def catalog_json() -> list[dict]:
     """Small public copy of all live products, for the assistant's offline fallback."""
-    keep = ("id", "name_ar", "name_en", "price_aed", "unit", "category", "shop", "description_ar", "description_en")
+    keep = ("id", "name_ar", "name_en", "price_aed", "unit", "category", "shop", "shop_en", "description_ar", "description_en")
     out = []
     for p in db.live_products(None):
         item = {k: p[k] for k in keep}

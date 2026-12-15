@@ -3,7 +3,7 @@ from html import escape
 from urllib.parse import quote
 
 from .ai import CATEGORIES
-from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en
+from .i18n import HEAD as LANG_HEAD, TOGGLE, L, Le, title_en, unit_en
 from . import assistant_ui
 from . import dates as date_kinds
 from . import policy_page
@@ -89,7 +89,8 @@ def _price(p) -> str:
     value = p["price_aed"]
     value = int(value) if float(value).is_integer() else value
     unit = f" / {escape(p['unit'])}" if p["unit"] else ""
-    return L(f"{value} درهم{unit}", f"AED {value}{unit}")
+    unit_e = f" / {escape(unit_en(p['unit']))}" if p["unit"] else ""
+    return L(f"{value} درهم{unit}", f"AED {value}{unit_e}")
 
 
 def _photo(p) -> str:
@@ -298,7 +299,7 @@ STORE_SCRIPT = """<script>
     var n = function (v) { return Number(Math.round(v * 100) / 100).toLocaleString('en-US'); };
     function mode() { var r = box.querySelector('input[type=radio]:checked'); return r ? r.value : box.dataset.mode; }
     function draw() {
-      var en = document.documentElement.lang === 'en', m = mode(), u = box.dataset.unit ? ' / ' + box.dataset.unit : '';
+      var en = document.documentElement.lang === 'en', m = mode(), u = box.dataset.unit ? ' / ' + (en ? (box.dataset.unitEn || box.dataset.unit) : box.dataset.unit) : '';
       out.textContent = qty;
       total.textContent = price == null ? '' : (en ? 'AED ' + n(price * qty) : n(price * qty) + ' درهم');
       var url = (location.protocol === 'file:' ? 'https://dhafra-souq.onrender.com' : location.origin) + '/p/' + box.dataset.id;
@@ -565,7 +566,7 @@ def _product_block(p, slug: str | None = None) -> str:
     price = p["price_aed"]
     unit = escape(p["unit"] or "")
     order = (
-        f'<div class="orderbox" data-id="{p["id"]}" data-price="{"" if price is None else price}" data-unit="{unit}" '
+        f'<div class="orderbox" data-id="{p["id"]}" data-price="{"" if price is None else price}" data-unit="{unit}" data-unit-en="{escape(unit_en(p["unit"] or ""))}" '
         f'data-name-ar="{escape(p["name_ar"] or p["name_en"] or "")}" data-name-en="{escape(p["name_en"] or p["name_ar"] or "")}" '
         f'data-mode="{default_mode}">'
         f'<div class="qty"><span>{L("الكمية", "Quantity")}</span>'
@@ -595,11 +596,12 @@ def product(p, slug: str | None = None, catalog_json: list | None = None) -> str
 
 def seller(slug: str, products, chosen=None, catalog_json: list | None = None) -> str:
     shop = next((x["shop"] for x in products if "shop" in x.keys() and x["shop"]), None)
+    shop_en = next((x["shop_en"] for x in products if "shop_en" in x.keys() and x["shop_en"]), None) or shop
     counts = {}
     for x in products:
         counts[x["category"]] = counts.get(x["category"], 0) + 1
     top_cat = max(counts, key=counts.get)
-    title = escape(shop) if shop else L("بائع من الظفرة", "Al Dhafra seller")
+    title = Le(shop, shop_en) if shop else L("بائع من الظفرة", "Al Dhafra seller")
     n = len(products)
     sub = L("منتج واحد" if n == 1 else f"{n} منتجات", f"{n} product{'' if n == 1 else 's'}")
     featured = (f'<div class="featured reveal" id="p{chosen["id"]}">{_product_block(chosen)}</div>'
@@ -619,7 +621,7 @@ def seller(slug: str, products, chosen=None, catalog_json: list | None = None) -
     if chosen is not None:
         ar, en = chosen["name_ar"] or chosen["name_en"], chosen["name_en"] or chosen["name_ar"]
     else:
-        ar, en = shop or "بائع من الظفرة", shop or "Al Dhafra seller"
+        ar, en = shop or "بائع من الظفرة", shop_en or "Al Dhafra seller"
     return page(f"{ar} · سوق الظفرة", body, STORE_STYLE, f"{en} · Dhafra Souq")
 
 
@@ -668,7 +670,7 @@ def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: st
     """Ready-made WhatsApp order: product, quantity, total and pickup/delivery."""
     price = p["price_aed"]
     num = lambda v: int(v) if float(v).is_integer() else round(v, 2)
-    unit = f" / {p['unit']}" if p["unit"] else ""
+    unit = f" / {(unit_en(p['unit']) if lang == 'en' else p['unit'])}" if p["unit"] else ""
     if lang == "en":
         lines = ["Hello 👋 I'd like to order from Dhafra Souq:",
                  f"• {p['name_en'] or p['name_ar']} × {qty}"]

@@ -739,3 +739,12 @@ def test_follow_up_without_ai():
     assert follow_up("كم سعره؟", hist) == "عندكم سدو؟ كم سعره؟"
     assert follow_up("ابا عسل", hist) == "ابا عسل"
     assert follow_up("كم سعره؟", []) == "كم سعره؟"
+
+
+def test_english_shop_and_unit():
+    from app.i18n import unit_en
+    from app.ai import shop_english
+    assert unit_en("1 كيلو") == "1 kg" and unit_en("للشخص") == "person" and unit_en("٢ لتر") == "2 L"
+    assert unit_en("شوال") == "شوال"                     # unknown unit: keep the seller's words
+    assert shop_english("Liwa Farm") == "Liwa Farm"       # Latin names stay
+    assert shop_english("") is None

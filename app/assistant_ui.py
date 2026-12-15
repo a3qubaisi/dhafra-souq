@@ -305,7 +305,7 @@ SCRIPT = r"""<script>
       var src = IMG(p);
       if (src) { var i = el('img'); i.src = src; i.alt = ''; a.append(i); } else a.append(el('span', 'ni', '🛍️'));
       var t = el('div'); t.append(el('b', null, lang() === 'en' ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en)),
-        el('small', null, [p.shop, (p.avail === 'delivery' || p.avail === 'both') ? (lang() === 'en' ? '🚚 delivers' : '🚚 توصيل') : ''].filter(Boolean).join(' · ')));
+        el('small', null, [lang() === 'en' ? (p.shop_en || p.shop) : p.shop, (p.avail === 'delivery' || p.avail === 'both') ? (lang() === 'en' ? '🚚 delivers' : '🚚 توصيل') : ''].filter(Boolean).join(' · ')));
       a.append(t);
       if (p.price_aed != null) a.append(el('span', 'pr', lang() === 'en' ? 'AED ' + num(p.price_aed) : num(p.price_aed) + ' درهم'));
       list.append(a);

@@ -72,7 +72,7 @@ def connect():
         conn.executescript(SCHEMA)
         # added for the installable app: seller's WhatsApp number, and extra photos (JSON list)
         for column in ("contact TEXT", "photos TEXT", "shop TEXT", "story TEXT", "tip_ar TEXT",
-                       "tip_en TEXT", "avail TEXT"):
+                       "tip_en TEXT", "avail TEXT", "shop_en TEXT"):
             try:
                 conn.execute(f"ALTER TABLE products ADD COLUMN {column}")
             except sqlite3.OperationalError:
@@ -197,7 +197,7 @@ def publish(product_id: int, producer: str, fields: dict, contact: str, shop: st
         return cur.rowcount == 1
 
 
-EXTRAS = ("story", "tip_ar", "tip_en", "avail")
+EXTRAS = ("story", "tip_ar", "tip_en", "avail", "shop_en")
 AVAIL = ("pickup", "delivery", "both")
 
 

@@ -16,7 +16,8 @@
   "views": 72,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "rutab.webp"
+  "photo": "rutab.webp",
+  "shop_en": "Al Dhafra Dates Farm"
  },
  {
   "producer": "seller:25b4985082537a4924187c53",
@@ -35,7 +36,8 @@
   "views": 69,
   "order_clicks": 3,
   "contact": "+971501112233",
-  "photo": "oud.webp"
+  "photo": "oud.webp",
+  "shop_en": "Bait Al Oud"
  },
  {
   "producer": "seller:5596e6d8f8139344e499ea81",
@@ -54,7 +56,8 @@
   "views": 76,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "sadu.webp"
+  "photo": "sadu.webp",
+  "shop_en": "Bait Al Sadu"
  },
  {
   "producer": "seller:233e6d98b7ce47147c031c6e",
@@ -73,7 +76,8 @@
   "views": 69,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "dates.webp"
+  "photo": "dates.webp",
+  "shop_en": "Al Dhafra Dates Farm"
  },
  {
   "producer": "seller:dffa0f0bd28145edff03afed",
@@ -92,7 +96,8 @@
   "views": 70,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "honey.webp"
+  "photo": "honey.webp",
+  "shop_en": "Desert Honey"
  },
  {
   "producer": "seller:e160446baed1d19f6d947c23",
@@ -111,7 +116,8 @@
   "views": 65,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "milk.webp"
+  "photo": "milk.webp",
+  "shop_en": "Al Dhafra Ezba"
  },
  {
   "producer": "seller:8c560e3e0599c0c50c57bfb2",
@@ -130,7 +136,8 @@
   "views": 63,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "coffee.webp"
+  "photo": "coffee.webp",
+  "shop_en": "Al Dhafra Coffee"
  },
  {
   "producer": "seller:5596e6d8f8139344e499ea81",
@@ -149,7 +156,8 @@
   "views": 62,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "khoos.webp"
+  "photo": "khoos.webp",
+  "shop_en": "Bait Al Sadu"
  },
  {
   "producer": "seller:25b4985082537a4924187c53",
@@ -168,7 +176,8 @@
   "views": 60,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "bakhoor.webp"
+  "photo": "bakhoor.webp",
+  "shop_en": "Bait Al Oud"
  },
  {
   "producer": "seller:2c34f39fb4dc0fe77dc84683",
@@ -187,6 +196,7 @@
   "views": 53,
   "order_clicks": 0,
   "contact": "+971501112233",
-  "photo": "camels.webp"
+  "photo": "camels.webp",
+  "shop_en": "Liwa Tours"
  }
 ]

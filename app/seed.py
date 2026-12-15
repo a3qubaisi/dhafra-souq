@@ -39,11 +39,11 @@ def load(media_dir: Path) -> int:
             phone = contact or p["contact"]
             c.execute(
                 "INSERT INTO products (created_at, producer, source_text, name_en, name_ar, description_en, description_ar,"
-                " price_aed, unit, category, photo, photos, status, views, scans, order_clicks, contact, shop, tip_ar, tip_en, avail)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'live', ?, 0, ?, ?, ?, ?, ?, ?)",
+                " price_aed, unit, category, photo, photos, status, views, scans, order_clicks, contact, shop, tip_ar, tip_en, avail, shop_en)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'live', ?, 0, ?, ?, ?, ?, ?, ?, ?)",
                 (db.now(), p["producer"], p["source_text"], p["name_en"], p["name_ar"], p["description_en"],
                  p["description_ar"], p["price_aed"], p["unit"], p["category"], photo, json.dumps([photo]),
-                 p["views"], p["order_clicks"], phone, p["shop"], p["tip_ar"], p["tip_en"], p["avail"]))
+                 p["views"], p["order_clicks"], phone, p["shop"], p["tip_ar"], p["tip_en"], p["avail"], p.get("shop_en")))
             c.execute("INSERT OR IGNORE INTO sellers (contact, status, shop, created_at) VALUES (?, 'approved', ?, ?)",
                       (phone, p["shop"], db.now()))
             added += 1
