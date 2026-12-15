@@ -142,11 +142,11 @@ STORE_STYLE = """
           text-align:center; padding:110px 22px 60px; position:relative; overflow:hidden; isolation:isolate; }
   /* Fort, palms and dunes behind the top of the page; a sand wash keeps the text and products readable. */
   .hero::before { content:""; position:absolute; inset:0; z-index:-1;
-          background:radial-gradient(ellipse 40% 24% at 50% 30%, rgba(246,237,220,.78) 0%, rgba(246,237,220,.45) 55%, transparent 100%),
+          background:radial-gradient(ellipse 40% 22% at 50% 24%, rgba(246,237,220,.78) 0%, rgba(246,237,220,.45) 55%, transparent 100%),
                      linear-gradient(180deg, rgba(246,237,220,.30) 0%, rgba(246,237,220,.12) 30%,
                      rgba(246,237,220,.45) 62%, rgba(246,237,220,.88) 86%, var(--sand, #f6eddc) 100%),
                      url("/hero-1344.webp") center 40% / cover no-repeat; }
-  @media (max-width:699px) { .hero::before { background:radial-gradient(ellipse 75% 22% at 50% 33%, rgba(246,237,220,.8) 0%, rgba(246,237,220,.45) 60%, transparent 100%),
+  @media (max-width:699px) { .hero::before { background:radial-gradient(ellipse 75% 20% at 50% 26%, rgba(246,237,220,.8) 0%, rgba(246,237,220,.45) 60%, transparent 100%),
                      linear-gradient(180deg, rgba(246,237,220,.35) 0%,
                      rgba(246,237,220,.18) 30%, rgba(246,237,220,.5) 62%, rgba(246,237,220,.9) 86%, var(--sand, #f6eddc) 100%),
                      url("/hero-900.webp") 42% 40% / cover no-repeat; } }
@@ -167,6 +167,9 @@ STORE_STYLE = """
   .logo-ic { width:30px; height:30px; border-radius:8px; vertical-align:middle; margin-inline-end:4px; box-shadow:0 2px 6px rgba(60,30,10,.18); }
   @media (min-width:700px) { .logo-ic { width:42px; height:42px; border-radius:11px; margin-inline-end:8px; } }
   .reel { width:100vw; margin:22px -22px 0; overflow:hidden; text-align:start; }
+  /* The strip sits low, on the light sand just above the ⌄ arrow, so the fort shows above it. */
+  .hero { justify-content:flex-start; min-height:100vh; padding-bottom:64px; }
+  .hero .reel { margin-top:auto; }
   .reel-view { overflow:hidden; padding:34px 0 34px; cursor:grab; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
   .reel-view.drag { cursor:grabbing; }
   .reel-track { display:flex; gap:44px; width:max-content; will-change:transform; }
