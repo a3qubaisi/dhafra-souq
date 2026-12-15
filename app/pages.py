@@ -20,7 +20,7 @@ STYLE = """
   a { color:var(--palm); }
   .wrap { max-width:1000px; margin:0 auto; padding:16px 20px 32px; }
   .top .right { display:flex; gap:8px; align-items:center; }
-  .top .lang { color:var(--date); }
+  .top .lang { color:var(--date); background:rgba(255,255,255,.7); }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; }
   .chip { padding:6px 12px; border-radius:20px; background:#fff; text-decoration:none;
           color:var(--ink); font-size:14px; border:1px solid #e3d6bf; }
@@ -486,7 +486,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
     grid = (f'<div class="tiles">{"".join(tiles)}</div>' if tiles
             else f'<p class="empty">{L("لا توجد منتجات بعد", "No products yet")}</p>')
     body = (
-        _nav(icon=False)
+        _nav(solid=True, icon=False)
         + '<section class="hero">'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="sr-only">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
