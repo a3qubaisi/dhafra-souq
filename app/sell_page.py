@@ -110,6 +110,8 @@ SELL_HTML = """<!DOCTYPE html>
       <button type="button" data-tab="signup">{{حساب جديد|New account}}</button></div>
     <p class="hint" id="authHint">{{ادخل برقم الواتساب وكلمة السر عشان تبيع وتشوف منتجاتك من أي جهاز.|Sign in with your WhatsApp number and password to sell and see your products on any device.}}</p>
     <form id="authForm" autocomplete="on">
+      <div id="nameWrap" class="hidden"><label class="f">{{الاسم|Name}}</label>
+        <input type="text" id="aname" maxlength="60" autocomplete="name"></div>
       <label class="f">{{رقم الواتساب|WhatsApp number}}</label>
       <input type="tel" id="aphone" class="ltr" placeholder="05X XXX XXXX" inputmode="tel" autocomplete="username" required>
       <div id="shopWrap" class="hidden"><label class="f">{{اسم المحل أو المزرعة (اختياري)|Shop or farm name (optional)}}</label>
@@ -370,13 +372,16 @@ async function loadMine() {
 }
 
 // ---- Account: sign in / sign up ----
+// Fixed texts in both languages, so they follow the language button without a reload.
+const both = (ar, en) => `<span class="t-ar">${ar}</span><span class="t-en">${en}</span>`;
 let tab = "login";
 function setTab(t) {
   tab = t;
   document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   $("shopWrap").classList.toggle("hidden", t !== "signup"); $("pwRule").classList.toggle("hidden", t !== "signup");
+  $("nameWrap").classList.toggle("hidden", t !== "signup"); $("aname").required = t === "signup";
   $("apass").autocomplete = t === "signup" ? "new-password" : "current-password";
-  $("authGo").textContent = t === "signup" ? T("سوّ حسابي", "Create my account") : T("دخول", "Sign in");
+  $("authGo").innerHTML = t === "signup" ? both("سوّ حسابي", "Create my account") : both("دخول", "Sign in");
   $("aerr").textContent = "";
 }
 document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
@@ -384,7 +389,7 @@ $("peek").addEventListener("click", () => { $("apass").type = $("apass").type ==
 function signedIn(u) {
   document.body.classList.remove("out");
   $("auth").classList.add("hidden"); $("whoCard").classList.remove("hidden");
-  $("whoPhone").textContent = u.phone; $("whoShop").textContent = u.shop ? "· " + u.shop : "";
+  $("whoPhone").textContent = u.phone; $("whoShop").textContent = [u.name, u.shop].filter(Boolean).map(x => "· " + x).join(" ");
   $("waitNote").classList.toggle("hidden", !(u.approval && u.status === "pending"));
   $("whatsapp").value = u.phone; $("whatsapp").readOnly = true; $("waNote").classList.remove("hidden");
   if (u.shop && !$("shop").value) $("shop").value = u.shop;
@@ -400,22 +405,23 @@ function signedOut() {
 }
 $("authForm").addEventListener("submit", async e => {
   e.preventDefault(); $("aerr").textContent = ""; $("authGo").disabled = true;
-  const body = {phone: $("aphone").value, password: $("apass").value, shop: $("ashop").value};
+  const body = {phone: $("aphone").value, password: $("apass").value, shop: $("ashop").value, name: $("aname").value};
   try {
     const r = await fetch(tab === "signup" ? "/api/auth/signup" : "/api/auth/login",
       {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const m = {401: T("الرقم أو كلمة السر غلط.", "Wrong number or password."),
-                 409: T("هذا الرقم عنده حساب، ادخل من «دخول».", "This number already has an account — use Sign in."),
-                 429: T("محاولات كثيرة، انتظر ١٥ دقيقة.", "Too many tries, wait 15 minutes."),
-                 403: T("هذا الرقم ما يقدر يبيع في السوق.", "This number can't sell on the souq.")}[r.status];
-      $("aerr").textContent = m || (String(d.detail || "").includes("8") ? T("كلمة السر لازم ٨ حروف على الأقل.", "Password must be at least 8 characters.")
-                                  : String(d.detail || "").includes("number") ? T("اكتب رقم واتساب صحيح.", "Enter a valid WhatsApp number.") : T("ما نجح، حاول مرة ثانية.", "Didn't work, try again."));
+      const m = {401: both("الرقم أو كلمة السر غلط.", "Wrong number or password."),
+                 409: both("هذا الرقم عنده حساب، ادخل من «دخول».", "This number already has an account — use Sign in."),
+                 429: both("محاولات كثيرة، انتظر ١٥ دقيقة.", "Too many tries, wait 15 minutes."),
+                 403: both("هذا الرقم ما يقدر يبيع في السوق.", "This number can't sell on the souq.")}[r.status];
+      $("aerr").innerHTML = m || (String(d.detail || "").includes("name") ? both("اكتب اسمك.", "Enter your name.")
+                                  : String(d.detail || "").includes("8") ? both("كلمة السر لازم ٨ حروف على الأقل.", "Password must be at least 8 characters.")
+                                  : String(d.detail || "").includes("number") ? both("اكتب رقم واتساب صحيح.", "Enter a valid WhatsApp number.") : both("ما نجح، حاول مرة ثانية.", "Didn't work, try again."));
       return;
     }
     save("souq_phone", $("aphone").value); $("apass").value = ""; signedIn(d);
-  } catch (x) { $("aerr").textContent = T("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
+  } catch (x) { $("aerr").innerHTML = both("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
   finally { $("authGo").disabled = false; }
 });
 $("logout").addEventListener("click", async () => {

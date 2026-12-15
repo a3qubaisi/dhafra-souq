@@ -493,7 +493,7 @@ def check_password_rules(password: str) -> str:
 
 def me(contact: str) -> dict:
     a = db.account(contact)
-    return {"phone": contact, "shop": a["shop"] if a else None, "status": db.seller_status(contact) or "pending",
+    return {"phone": contact, "name": a["name"] if a else None, "shop": a["shop"] if a else None, "status": db.seller_status(contact) or "pending",
             "approval": approval_on()}
 
 
@@ -504,11 +504,14 @@ async def signup(request: Request):
     contact = normalize_phone(str(body.get("phone", "")))
     if contact is None:
         raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    name = " ".join(str(body.get("name") or "").split())[:60]
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Enter your name")
     password = check_password_rules(body.get("password"))
     shop = " ".join(str(body.get("shop") or "").split())[:60]
     if db.seller_status(contact) == "blocked":
         raise HTTPException(status_code=403, detail="This seller can't publish on the souq")
-    if not db.create_account(contact, password, shop):
+    if not db.create_account(contact, password, shop, name):
         raise HTTPException(status_code=409, detail="This number already has an account — sign in")
     db.note_seller(contact, shop)
     response = Response(content=__import__("json").dumps(me(contact)), media_type="application/json")

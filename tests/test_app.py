@@ -609,13 +609,15 @@ def test_selling_needs_an_account(client, monkeypatch):
     assert client.post("/api/listing", data={"seller_key": KEY, "text": "تمر 20 درهم"}).status_code == 401
     assert client.post("/api/my", json={"seller_key": KEY}).status_code == 401
     assert client.get("/api/auth/me").status_code == 401
-    bad = client.post("/api/auth/signup", json={"phone": "0501112233", "password": "short"})
+    bad = client.post("/api/auth/signup", json={"name": "سالم", "phone": "0501112233", "password": "short"})
     assert bad.status_code == 400
-    r = client.post("/api/auth/signup", json={"phone": "050 111 2233", "password": "palm-trees-88", "shop": "مزرعة الوالد"})
-    assert r.status_code == 200 and r.json()["phone"] == "+971501112233"
+    r = client.post("/api/auth/signup", json={"name": "سالم", "phone": "050 111 2233", "password": "palm-trees-88", "shop": "مزرعة الوالد"})
+    assert r.status_code == 200 and r.json()["phone"] == "+971501112233" and r.json()["name"] == "سالم"
+    nameless = client.post("/api/auth/signup", json={"phone": "0509998877", "password": "palm-trees-88"})
+    assert nameless.status_code == 400 and "name" in nameless.json()["detail"]
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie
-    assert client.post("/api/auth/signup", json={"phone": "0501112233", "password": "another-pass-1"}).status_code == 409
+    assert client.post("/api/auth/signup", json={"name": "سالم", "phone": "0501112233", "password": "another-pass-1"}).status_code == 409
     r = client.post("/api/listing", data={"text": "رطب خلاص 45 درهم"})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -634,7 +636,7 @@ def test_sign_in_on_another_device_and_lockout(client, monkeypatch):
     monkeypatch.delenv("ALLOW_DEVICE_KEYS")
     from fastapi.testclient import TestClient
     from app import main
-    client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    client.post("/api/auth/signup", json={"name": "سالم", "phone": "0501112233", "password": "palm-trees-88"})
     d = client.post("/api/listing", data={"text": "سدو 300 درهم"}).json()
     client.post(f"/api/listing/{d['id']}/publish", json=publish_body(seller_key=None))
     other = TestClient(main.app)                                  # a second phone
@@ -654,7 +656,7 @@ def test_old_phone_products_join_the_account_and_admin_reset(client, monkeypatch
     d = client.post("/api/listing", data={"seller_key": KEY, "text": "عسل 90 درهم"}).json()   # made before accounts
     client.post(f"/api/listing/{d['id']}/publish", json=publish_body())
     monkeypatch.delenv("ALLOW_DEVICE_KEYS")
-    client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    client.post("/api/auth/signup", json={"name": "سالم", "phone": "0501112233", "password": "palm-trees-88"})
     assert client.post("/api/auth/link", json={"seller_key": KEY}).json()["moved"] == 1
     assert [p["id"] for p in client.post("/api/my", json={}).json()] == [d["id"]]
     monkeypatch.setenv("ADMIN_KEY", "k")
@@ -668,7 +670,7 @@ def test_old_phone_products_join_the_account_and_admin_reset(client, monkeypatch
 
 
 def test_session_cookie_is_secure_on_https(client):
-    r = client.post("/api/auth/signup", json={"phone": "0501112233", "password": "palm-trees-88"})
+    r = client.post("/api/auth/signup", json={"name": "سالم", "phone": "0501112233", "password": "palm-trees-88"})
     assert "secure" in r.headers["set-cookie"].lower()
 
 

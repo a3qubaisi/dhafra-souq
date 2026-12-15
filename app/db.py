@@ -77,6 +77,10 @@ def connect():
                 conn.execute(f"ALTER TABLE products ADD COLUMN {column}")
             except sqlite3.OperationalError:
                 pass
+        try:
+            conn.execute("ALTER TABLE accounts ADD COLUMN name TEXT")   # seller's own name, from sign up
+        except sqlite3.OperationalError:
+            pass
         yield conn
         conn.commit()
     finally:
@@ -279,7 +283,8 @@ def decide_seller(contact: str, status: str) -> int:
 def sellers(status: str | None = None) -> list:
     query = ("SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='live') live,"
              " (SELECT COUNT(*) FROM products p WHERE p.contact=s.contact AND p.status='pending') waiting,"
-             " (SELECT COUNT(*) FROM accounts a WHERE a.contact=s.contact) account"
+             " (SELECT COUNT(*) FROM accounts a WHERE a.contact=s.contact) account,"
+             " (SELECT a.name FROM accounts a WHERE a.contact=s.contact) name"
              " FROM sellers s")
     args = []
     if status:
@@ -344,14 +349,14 @@ def _token_hash(token: str) -> str:
 
 def account(contact: str):
     with connect() as c:
-        return c.execute("SELECT contact, shop, created_at FROM accounts WHERE contact=?", (contact,)).fetchone()
+        return c.execute("SELECT contact, name, shop, created_at FROM accounts WHERE contact=?", (contact,)).fetchone()
 
 
-def create_account(contact: str, password: str, shop: str = "") -> bool:
+def create_account(contact: str, password: str, shop: str = "", name: str = "") -> bool:
     salt = _secrets.token_hex(16)
     with connect() as c:
-        return c.execute("INSERT OR IGNORE INTO accounts (contact, pw_hash, salt, shop, created_at) VALUES (?,?,?,?,?)",
-                         (contact, _hash_pw(password, salt), salt, shop or None, now())).rowcount == 1
+        return c.execute("INSERT OR IGNORE INTO accounts (contact, pw_hash, salt, shop, name, created_at) VALUES (?,?,?,?,?,?)",
+                         (contact, _hash_pw(password, salt), salt, shop or None, name or None, now())).rowcount == 1
 
 
 def check_password(contact: str, password: str) -> str:

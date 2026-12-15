@@ -83,7 +83,7 @@ PAGE = """<!DOCTYPE html>
     if (!d.pending.length) pend.append(el('p', 'empty', T('ما في أحد ينتظر 👍', 'Nobody is waiting 👍')));
     d.pending.forEach(function (s) {
       var row = el('div', 'row'), g = el('div', 'grow');
-      g.append(el('b', null, s.shop || T('بدون اسم محل', 'No shop name')));
+      g.append(el('b', null, (s.name ? s.name + ' · ' : '') + (s.shop || T('بدون اسم محل', 'No shop name'))));
       g.append(el('span', 'muted', s.contact + ' · ' + (s.created_at || '').slice(0, 10)));
       var b = el('div', 'btns');
       b.append(btn('ok', '✅ موافقة', '✅ Approve', function () { act('/api/admin/seller', {contact: s.contact, action: 'approve'}); }));
@@ -117,7 +117,7 @@ PAGE = """<!DOCTYPE html>
     var label = {pending: ['⏳ ينتظر', '⏳ Waiting'], approved: ['✅ معتمد', '✅ Approved'], blocked: ['⛔ محظور', '⛔ Blocked']};
     d.sellers.forEach(function (s) {
       var row = el('div', 'row'), g = el('div', 'grow');
-      g.append(el('b', null, s.shop || T('بدون اسم محل', 'No shop name')));
+      g.append(el('b', null, (s.name ? s.name + ' · ' : '') + (s.shop || T('بدون اسم محل', 'No shop name'))));
       g.append(el('span', 'muted', s.contact + ' · ' + T('منشور: ', 'live: ') + s.live + (s.waiting ? ' · ' + T('ينتظر: ', 'waiting: ') + s.waiting : '')));
       var st = label[s.status] || [s.status, s.status];
       g.append(el('span', 'tag' + (s.status === 'blocked' ? ' red' : ''), T(st[0], st[1])));
