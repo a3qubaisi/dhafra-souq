@@ -7,7 +7,7 @@ over a small copy of the catalog embedded in the page.
 import json
 
 from . import dates
-from .ai import CATEGORIES, DELIVERY_WORDS, GIFT_WORDS, search_words
+from .ai import CATEGORIES, DELIVERY_WORDS, GIFT_WORDS, search_words, section_words, STOP_WORDS
 from .i18n import L
 
 STYLE = """
@@ -114,7 +114,7 @@ def widget(catalog: list[dict]) -> str:
     used = {p.get("category") for p in catalog}
     sections = [{"id": c, "en": en, "ar": ar} for c, (en, ar) in CATEGORIES.items() if c in used and c != "other"]
     data = json.dumps({"products": catalog, "sections": sections, "varieties": dates.public_list(),
-                       "dtypes": {k: [a, e] for k, (a, e, _i) in dates.TYPES.items()}, "keywords": search_words(), "gift": GIFT_WORDS,
+                       "dtypes": {k: [a, e] for k, (a, e, _i) in dates.TYPES.items()}, "keywords": search_words(), "general": section_words(), "stop": STOP_WORDS, "gift": GIFT_WORDS,
                        "delivery": DELIVERY_WORDS}, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return (
         STYLE
@@ -229,7 +229,8 @@ SCRIPT = r"""<script>
     var hit = null;
     for (var i = 0; i < words.length; i++) { if (cq.indexOf(words[i][0]) >= 0) { hit = words[i][1]; break; } }
     if (!hit) return null;
-    var same = dated.filter(function (p) { return p.variety === hit.id; });
+    var kin = function (k) { return !!k && (k === hit.id || k.indexOf(hit.id + '_') === 0 || hit.id.indexOf(k + '_') === 0); };
+    var same = dated.filter(function (p) { return kin(p.variety); });
     var near = dated.filter(function (p) { return p.variety !== hit.id && p.sub === hit.type; });
     var t = TY[hit.type] || ['', ''];
     var head = ar ? hit.ar + ' (' + t[0] + '): ' + hit.desc_ar : hit.en + ' (' + t[1] + '): ' + hit.desc_en;
@@ -251,6 +252,7 @@ SCRIPT = r"""<script>
     };
     var pool = D.products.filter(function (p) { return p.price_aed != null || !gift; });
     if (delivery) pool = pool.filter(function (p) { return p.avail === 'delivery' || p.avail === 'both'; });
+    var base = pool.slice();
     var matched = pool.filter(function (p) { return score(p) > 0; });
     if (cats.length || (matched.length && !gift)) pool = matched.length ? matched : pool;
     if (cats.length && !gift) {
@@ -259,6 +261,27 @@ SCRIPT = r"""<script>
         return cats.indexOf(p.category) >= 0 || tokens.some(function (k) { return name.indexOf(k) >= 0; });
       });
       if (inCat.length) pool = inCat;
+    }
+    if (!gift) {
+      var variants = function (t) {
+        var out = [t];
+        ['وال', 'بال', 'لل', 'ال', 'و', 'ب'].forEach(function (pre) {
+          if (t.indexOf(pre) === 0 && t.length - pre.length >= 3) out.push(t.slice(pre.length));
+        });
+        return out;
+      };
+      var extra = D.gift.concat(D.delivery);
+      var spec = tokens.filter(function (t) {
+        return D.stop.indexOf(t) < 0
+          && !variants(t).some(function (v) { return D.general.indexOf(v) >= 0; })
+          && !extra.some(function (w) { return t.indexOf(w) >= 0; });
+      });
+      var byName = function (p) {
+        var name = norm([p.name_ar, p.name_en].join(' '));
+        return spec.filter(function (t) { return variants(t).some(function (v) { return name.indexOf(v) >= 0; }); }).length;
+      };
+      var best = base.reduce(function (m, p) { return Math.max(m, byName(p)); }, 0);
+      if (best) pool = base.filter(function (p) { return byName(p) === best; });
     }
     pool.sort(function (a, b) { return score(b) - score(a) || (a.price_aed || 0) - (b.price_aed || 0); });
     if (!gift) { var about = dateAnswer(q, ar); if (about) return about; }

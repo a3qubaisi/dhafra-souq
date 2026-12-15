@@ -700,3 +700,17 @@ def test_named_section_beats_description_words():
     assert got == [2]
     got = set(ask_rules("ابا بوش", [tour, dates, milk])["product_ids"])
     assert got == {1, 3}
+
+
+def test_product_word_shows_only_that_product():
+    from app.ai import ask_rules
+    def mk(i, cat, ar, en):
+        return {"id": i, "category": cat, "name_ar": ar, "name_en": en, "description_ar": "", "description_en": "", "price_aed": 50}
+    items = [mk(1, "crafts", "سدو يدوي", "Handwoven Sadu"), mk(2, "crafts", "سلة خوص", "Palm-frond basket"),
+             mk(3, "farm", "حليب بوش", "Fresh camel milk"), mk(4, "experience", "جولة بوش في الرملة", "Camel ride"),
+             mk(5, "dates", "رطب خلاص", "Khalas rutab"), mk(6, "dates", "تمر مجدول", "Medjool dates")]
+    ids = lambda q: set(ask_rules(q, items)["product_ids"])
+    assert ids("سدو") == {1} and ids("السدو") == {1} and ids("Sadu") == {1}
+    assert ids("صناعات يدوية") == {1, 2}
+    assert ids("camel milk") == {3} and ids("بوش") == {3, 4}
+    assert ids("ابا تمر") == {5, 6} and 5 in ids("ابا خلاص")

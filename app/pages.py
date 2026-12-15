@@ -141,6 +141,7 @@ STORE_STYLE = """
   .hero { min-height:92vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
           text-align:center; padding:110px 22px 60px; position:relative; overflow:hidden; }
   .hero .eyebrow { color:var(--palm); font-weight:600; letter-spacing:.3px; margin:0 0 10px; font-size:15px; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .hero h1 { font-size:clamp(48px, 11vw, 112px); line-height:1; margin:0; color:var(--date); }
   .hero h2 { font-size:clamp(22px, 4vw, 40px); margin:8px 0 0; font-weight:600; color:var(--ink); opacity:.8; }
   .hero .lead { max-width:640px; font-size:clamp(15px, 2vw, 19px); color:var(--muted); margin:18px auto 26px; line-height:1.6; }
@@ -472,7 +473,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
         _nav()
         + '<section class="hero"><span class="deco a">🌴</span>'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
-        f'<h1 class="reveal">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
+        f'<h1 class="sr-only">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات العزب — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and ezba produce — order straight from the seller on WhatsApp.")}</p>'
         f'<a class="cta reveal" href="#shop">{L("تسوّق الآن", "Shop now")}</a>'
         + reel +

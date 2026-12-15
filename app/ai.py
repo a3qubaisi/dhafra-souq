@@ -56,6 +56,34 @@ def search_words() -> dict[str, list[str]]:
     return out
 
 
+# Words that name a whole section ("تمر" = all dates). Any other word that appears in a product's
+# own name ("سدو", "خوص", "رطب", "بوش") names that product, so only matching products are shown.
+SECTION_EXTRA = ["تمر", "date", "dates", "tamr", "عسل", "honey", "عطر", "عطور", "عود", "oud", "perfume",
+                 "حرف", "craft", "crafts", "handmade", "يدوي", "يدوية", "اكل", "أكل", "حلويات", "حلو", "food",
+                 "sweets", "عزب", "عزبة", "farm", "جولة", "جوله", "جولات", "tour", "tours", "تجارب", "تجربة",
+                 "experience", "experiences", "رحلة", "رحلات", "منتجات", "products"]
+STOP_WORDS = ["ابا", "ابي", "أبي", "أبا", "ابغى", "أبغى", "ابغي", "ابغا", "اريد", "أريد", "عندكم", "عندك", "ممكن",
+              "شي", "شيء", "لو", "سمحت", "want", "need", "have", "show", "please", "some", "the", "for", "any",
+              "looking", "عطني", "عطوني", "ودي", "بغيت", "محتاج", "نبي", "نبا", "شو", "وش", "ايش", "about"]
+
+
+def section_words() -> list[str]:
+    out = set(SECTION_EXTRA)
+    for cat, (en, ar) in CATEGORIES.items():
+        for w in re.split(r"[\s&،,/]+| و", (en + " " + ar).lower()):
+            w = w.strip()
+            out.add(w[1:] if w.startswith("و") and len(w) > 3 else w)
+    return sorted(w for w in out if len(w) >= 2)
+
+
+def _variants(t: str) -> list[str]:
+    out = [t]
+    for pre in ("وال", "بال", "لل", "ال", "و", "ب"):
+        if t.startswith(pre) and len(t) - len(pre) >= 3:
+            out.append(t[len(pre):])
+    return out
+
+
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 SYSTEM_PROMPT = (
@@ -282,6 +310,7 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
     pool = [p for p in products if p.get("price_aed") is not None or not gift]
     if delivery:
         pool = [p for p in pool if p.get("avail") in ("delivery", "both")]
+    base = list(pool)
     matched = [p for p in pool if score(p) > 0]
     if cats or (matched and not gift):
         pool = matched or pool
@@ -291,6 +320,17 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
             name = _norm(" ".join(str(p.get(k) or "") for k in ("name_ar", "name_en")))
             return any(t in name for t in tokens)
         pool = [p for p in pool if p.get("category") in cats or named(p)] or pool
+    if not gift:
+        general, extra = set(section_words()), GIFT_WORDS + DELIVERY_WORDS
+        spec = [t for t in tokens if t not in STOP_WORDS and not any(v in general for v in _variants(t))
+                and not any(w in t for w in extra)]
+
+        def by_name(p):
+            name = _norm(" ".join(str(p.get(k) or "") for k in ("name_ar", "name_en")))
+            return sum(1 for t in spec if any(v in name for v in _variants(t)))
+        best = max([by_name(p) for p in base] or [0])
+        if best:
+            pool = [p for p in base if by_name(p) == best]
     pool.sort(key=lambda p: (-score(p), p.get("price_aed") or 0))
     ar = lang != "en"
     if not gift:
@@ -350,7 +390,9 @@ def date_answer(question: str, products: list[dict], ar: bool):
         return None
     key, var_ar, var_en, ty, d_ar, d_en, _w = v
     t_ar, t_en, _i = dates.TYPES[ty]
-    same = [p for p in dated if dates.place(p)[0] == key]
+    def kin(k):   # "khalas" and "khalas_rutab" are the same variety, fresh or dried
+        return bool(k) and (k == key or k.startswith(key + "_") or key.startswith(k + "_"))
+    same = [p for p in dated if kin(dates.place(p)[0])]
     near = [p for p in dated if p not in same and dates.place(p)[1] == ty]
     picks = (same + near)[:5]
     head = f"{var_ar} ({t_ar}): {d_ar}" if ar else f"{var_en} ({t_en}): {d_en}"
