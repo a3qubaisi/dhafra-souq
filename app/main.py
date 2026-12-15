@@ -620,7 +620,7 @@ def catalog_json() -> list[dict]:
 
 @app.post("/api/ask")
 async def api_ask(request: Request, q: str = Form(""), lang: str = Form("ar"),
-                  audio: UploadFile | None = File(None)):
+                  audio: UploadFile | None = File(None), history: str = Form(""), voice: str = Form("")):
     """AI Support: the shopping assistant. Answers only from the souq's own products."""
     LIMIT_ASK.check(client_ip(request))
     question = (q or "").strip()[:500]
@@ -634,7 +634,11 @@ async def api_ask(request: Request, q: str = Form(""), lang: str = Form("ar"),
         raise HTTPException(status_code=400, detail="Ask a question")
     lang = "en" if lang == "en" else "ar"
     products = catalog_json()
-    result = await run_in_threadpool(ai.ask, question, products, lang)
+    try:
+        past = __import__("json").loads(history) if history else []
+    except ValueError:
+        past = []
+    result = await run_in_threadpool(ai.ask, question, products, lang, past if isinstance(past, list) else [], voice == "1")
     by_id = {p["id"]: p for p in products}
     bundle = [by_id[i] for i in result["bundle_ids"] if i in by_id]
     shown = [by_id[i] for i in dict.fromkeys(result["product_ids"] + result["bundle_ids"]) if i in by_id]
@@ -642,6 +646,17 @@ async def api_ask(request: Request, q: str = Form(""), lang: str = Form("ar"),
     return {"question": question, "answer": result["answer"], "source": result["source"], "products": shown,
             "bundle": {"ids": [p["id"] for p in bundle], "total": int(total) if float(total).is_integer() else total}
             if bundle else None}
+
+
+@app.post("/api/speak")
+async def api_speak(request: Request):
+    """AI Support's voice: a natural, Emirati-sounding reading of an answer (MP3)."""
+    LIMIT_ASK.check(client_ip(request))
+    body = await request.json()
+    sound = await run_in_threadpool(ai.speech, str(body.get("text") or ""), "en" if body.get("lang") == "en" else "ar")
+    if not sound:
+        raise HTTPException(status_code=503, detail="Voice not available")
+    return Response(content=sound, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/price-hint")

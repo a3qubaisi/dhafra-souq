@@ -716,3 +716,29 @@ def test_product_word_shows_only_that_product():
     assert ids("صناعات يدوية") == {1, 2}
     assert ids("camel milk") == {3} and ids("بوش") == {3, 4}
     assert ids("ابا تمر") == {5, 6} and 5 in ids("ابا خلاص")
+
+
+def test_speak_and_history(client, monkeypatch):
+    from app import ai
+    assert client.post("/api/speak", json={"text": "هلا"}).status_code == 503      # no AI key: browser voice is used
+    monkeypatch.setattr(ai, "speech", lambda text, lang="ar": b"ID3fake-mp3")
+    r = client.post("/api/speak", json={"text": "عندنا سدو يدوي بـ 300 درهم", "lang": "ar"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content.startswith(b"ID3")
+    seen = {}
+    def fake_ask(q, products, lang="ar", history=None, voice=False):
+        seen.update(q=q, history=history, voice=voice)
+        return {"answer": "ok", "product_ids": [], "bundle_ids": [], "source": "ai"}
+    monkeypatch.setattr(ai, "ask", fake_ask)
+    hist = '[{"role":"user","text":"عندكم سدو؟"},{"role":"assistant","text":"عندنا سدو يدوي"}]'
+    assert client.post("/api/ask", data={"q": "كم سعره؟", "history": hist, "voice": "1"}).status_code == 200
+    assert seen["q"] == "كم سعره؟" and seen["voice"] is True and seen["history"][0]["text"] == "عندكم سدو؟"
+    assert client.post("/api/ask", data={"q": "تمر", "history": "not json"}).status_code == 200
+    assert ai._history([{"role": "system", "text": "hack"}, {"role": "user", "text": "x" * 900}]) == [{"role": "user", "content": "x" * 400}]
+
+
+def test_follow_up_without_ai():
+    from app.ai import follow_up
+    hist = [{"role": "user", "text": "عندكم سدو؟"}, {"role": "assistant", "text": "عندنا سدو يدوي"}]
+    assert follow_up("كم سعره؟", hist) == "عندكم سدو؟ كم سعره؟"
+    assert follow_up("ابا عسل", hist) == "ابا عسل"
+    assert follow_up("كم سعره؟", []) == "كم سعره؟"

@@ -328,24 +328,32 @@ SCRIPT = r"""<script>
     list.scrollIntoView({block: 'nearest'});
   }
 
+  var convo = [];
+  var FOLLOW = /^(كم|بكم|وكم|سعره|سعرها|سعر|عنه|عنها|منه|منها|هذا|هذي|اياه|ايش هو|شو هو|وش هو|يوصل|توصيل|how much|price|is it|does it|and the|what about)/i;   // this chat's turns, sent along so follow-ups ("كم سعره؟") make sense
   async function ask(q, audio) {
     open(); if (q) say('me', q);
     var wait = say('bot thinking', lang() === 'en' ? 'Thinking…' : 'لحظة…');
     try {
       if (location.protocol === 'file:') throw new Error('offline file');
       var fd = new FormData(); fd.append('q', q || ''); fd.append('lang', lang());
+      fd.append('history', JSON.stringify(convo.slice(-6)));
+      if (document.documentElement.classList.contains('voice-on')) fd.append('voice', '1');
       if (audio) fd.append('audio', audio, 'voice.' + (audio.type.indexOf('mp4') >= 0 ? 'm4a' : 'webm'));
       var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 15000);
       var r = await fetch('/api/ask', {method: 'POST', body: fd, signal: ctrl.signal}); clearTimeout(timer);
       if (!r.ok) throw new Error(await r.text());
       var res = await r.json(); wait.remove();
       if (audio && res.question) say('me', '🎙️ ' + res.question);
+      convo.push({role: 'user', text: res.question || q}, {role: 'assistant', text: res.answer || ''});
       show(res, false); return res;
     } catch (e) {
       wait.remove();
       if (audio) { var miss = lang() === 'en' ? "I couldn't hear that clearly — please try again or type your question." : 'ما وضح الصوت، جرّب مرة ثانية أو اكتب سؤالك.';
                    say('bot', miss); return {answer: miss, products: []}; }
-      var loc = localAsk(q); show(loc, true); return loc;
+      var prevQ = convo.filter(function (t) { return t.role === 'user'; }).map(function (t) { return t.text; }).pop();
+      var fq = (prevQ && q.trim().split(/\s+/).length <= 4 && FOLLOW.test(q.trim())) ? prevQ + ' ' + q : q;
+      var loc = localAsk(fq); convo.push({role: 'user', text: q}, {role: 'assistant', text: loc.answer || ''});
+      show(loc, true); return loc;
     }
   }
 
@@ -368,6 +376,7 @@ SCRIPT = r"""<script>
   // No microphone for the site (not allowed, or a saved file): the keyboard's own mic still works
   // without any permission, so open the box and point to it. The answer is still read out loud.
   function noMic() {
+    micOK = false;
     var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
     var mac = /Mac/.test(navigator.platform || '');
     vState('idle', touch
@@ -379,13 +388,70 @@ SCRIPT = r"""<script>
   function canRecord() {
     return location.protocol !== 'file:' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
   }
-  function speak(text) {
-    if (!window.speechSynthesis || !text) return;
+  // ---- The voice: a natural Emirati-sounding voice from the server; if that is not there (saved file,
+  // no AI key, no internet) the best Arabic voice on the device. When it finishes, it listens again.
+  var player = null, micOK = true, talkId = 0;
+  function stopTalking() {
+    talkId++;
+    if (player) { try { player.pause(); } catch (e) {} player = null; }
+    if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
+  }
+  function bestVoice() {
+    var all = (window.speechSynthesis && speechSynthesis.getVoices()) || [], en = lang() === 'en';
+    var mine = all.filter(function (v) { return en ? /^en/i.test(v.lang) : /^ar/i.test(v.lang); });
+    var rank = function (v) {
+      var n = (v.name || '') + ' ' + (v.lang || '');
+      return (/natural|neural|online|premium|enhanced/i.test(n) ? 8 : 0) + (/google|microsoft|siri/i.test(n) ? 3 : 0)
+        + (en ? 0 : (/ae|sa|kw|qa|bh|om/i.test(v.lang) ? 4 : 0) + (/hamdan|hamed|fatima|maged|majed|laila|zariyah|shakir/i.test(n) ? 3 : 0));
+    };
+    return mine.sort(function (a, b) { return rank(b) - rank(a); })[0] || null;
+  }
+  function deviceVoice(text, done) {
+    if (!window.speechSynthesis) return done();
     try {
       speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(text); u.lang = lang() === 'en' ? 'en-US' : 'ar-AE'; u.rate = 1.02;
+      var u = new SpeechSynthesisUtterance(text), v = bestVoice();
+      if (v) u.voice = v; u.lang = v ? v.lang : (lang() === 'en' ? 'en-US' : 'ar-AE'); u.rate = 0.98; u.pitch = 1;
+      u.onend = u.onerror = function () { done(); };
       speechSynthesis.speak(u);
-    } catch (e) {}
+    } catch (e) { done(); }
+  }
+  async function speak(text, then) {
+    stopTalking(); var id = talkId;
+    var done = function () { if (id === talkId && then) then(); };
+    if (!text) return done();
+    if (location.protocol !== 'file:') {
+      try {
+        var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 12000);
+        var r = await fetch('/api/speak', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({text: text, lang: lang()}), signal: ctrl.signal});
+        clearTimeout(timer);
+        if (id !== talkId) return;
+        if (r.ok) {
+          var url = URL.createObjectURL(await r.blob());
+          if (id !== talkId) return;
+          player = new Audio(url);
+          player.onended = function () { URL.revokeObjectURL(url); player = null; done(); };
+          player.onerror = function () { player = null; deviceVoice(text, done); };
+          await player.play();
+          return;
+        }
+      } catch (e) { if (id !== talkId) return; }
+    }
+    deviceVoice(text, done);
+  }
+  // Rules answers say "found 2 products"; out loud, name them with their prices like a person would.
+  function spoken(res) {
+    var txt = (res && res.answer) || '', ps = (res && res.products) || [], en = lang() === 'en';
+    if (ps.length && /^(لقيت لك|جهزت لك|I found|Here)/.test(txt)) {
+      var items = ps.slice(0, 3).map(function (p) {
+        var n = en ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en);
+        return p.price_aed != null ? n + (en ? ' for ' + p.price_aed + ' dirhams' : ' بـ ' + p.price_aed + ' درهم') : n;
+      });
+      txt = (en ? 'We have ' : 'عندنا ') + items.join(en ? ', and ' : '، و') + '.';
+    }
+    if (txt && !/[؟?]\s*$/.test(txt)) txt += en ? ' Anything else?' : ' تبي شي ثاني؟';
+    return txt;
   }
   async function answer(q, audio) {
     vState('thinking', q ? '“' + q + '”' : T2('لحظة…', 'Thinking…'));
@@ -394,7 +460,9 @@ SCRIPT = r"""<script>
     var n = (res && res.products) ? res.products.length : 0;
     var txt = (res && res.answer) || '';
     vState('answer', txt + (n ? T2('  ← سكّر وشوف المنتجات', '  ← close to see the products') : ''));
-    speak(txt);
+    speak(spoken(res), function () {   // then it's your turn again
+      if (vOn && micOK && V.getAttribute('data-state') === 'answer') listen();
+    });
   }
   async function record() {
     try {
@@ -449,24 +517,25 @@ SCRIPT = r"""<script>
     if (sr) { var x = sr; heard = heard || ''; x.stop(); }
     if (rec && rec.state === 'recording') rec.stop();
   }
+  if (window.speechSynthesis) try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () {}; } catch (e) {}
   function openVoice() {
-    vOn = true; V.classList.add('on'); document.documentElement.classList.add('voice-on');
+    micOK = true; vOn = true; V.classList.add('on'); document.documentElement.classList.add('voice-on');
     vState('idle', T2('اضغط المايك وتكلم', 'Tap the mic and speak')); listen();
   }
   function closeVoice() {
     vOn = false; if (sr) { try { sr.abort(); } catch (e) {} sr = null; }
     if (rec && rec.state === 'recording') rec.stop();
-    if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
+    stopTalking();
     V.classList.remove('on'); document.documentElement.classList.remove('voice-on'); open();
   }
   document.querySelectorAll('[data-mic]').forEach(function (b) { b.onclick = function () { open(); openVoice(); }; });
   vmute.onclick = function () {
-    if (sr || (rec && rec.state === 'recording')) stopListening(); else { if (window.speechSynthesis) speechSynthesis.cancel(); listen(); }
+    if (sr || (rec && rec.state === 'recording')) stopListening(); else { stopTalking(); micOK = true; listen(); }
   };
   V.querySelector('[data-vclose]').onclick = closeVoice;
   V.querySelector('form').addEventListener('submit', function (e) {
     e.preventDefault(); var i = this.querySelector('input'), q = i.value.trim(); if (!q) return;
-    i.value = ''; if (sr) { try { sr.abort(); } catch (x) {} sr = null; } answer(q);
+    i.value = ''; if (sr) { try { sr.abort(); } catch (x) {} sr = null; } stopTalking(); answer(q);
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && vOn) closeVoice(); });
 })();

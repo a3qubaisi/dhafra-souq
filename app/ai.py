@@ -121,6 +121,33 @@ def _client():
     return OpenAI()
 
 
+TTS_STYLE = {
+    "ar": "Speak natural Emirati Gulf Arabic like a warm, friendly young man helping visitors at a heritage souq in "
+          "Al Dhafra. Relaxed, clear, smiling tone, normal pace, read prices naturally (e.g. ثلاث مية درهم).",
+    "en": "Speak like a warm, friendly local guide at a heritage souq in the UAE. Relaxed, clear, natural pace.",
+}
+
+
+def speech(text: str, lang: str = "ar") -> bytes | None:
+    """Natural voice for AI Support's answers (MP3). None when AI is off or the call fails."""
+    client = _client()
+    text = " ".join(str(text or "").split())[:600]
+    if client is None or not text:
+        return None
+    voice = os.getenv("TTS_VOICE", "ash")
+    try:
+        r = client.audio.speech.create(model=os.getenv("TTS_MODEL", "gpt-4o-mini-tts"), voice=voice, input=text,
+                                       instructions=TTS_STYLE["en" if lang == "en" else "ar"], response_format="mp3")
+        return r.content
+    except Exception as exc:
+        log.warning("Speech failed, trying tts-1: %s", exc)
+        try:
+            return client.audio.speech.create(model="tts-1", voice="onyx", input=text, response_format="mp3").content
+        except Exception as exc2:
+            log.warning("Speech failed: %s", exc2)
+            return None
+
+
 def audio_ext(content_type: str) -> str:
     """File extension Whisper understands, from e.g. 'audio/webm;codecs=opus'."""
     sub = (content_type or "").split(";")[0].split("/")[-1].strip().lower()
@@ -415,10 +442,37 @@ ASK_PROMPT = (
 )
 
 
-def ask(question: str, products: list[dict], lang: str = "ar") -> dict:
+VOICE_HINT = (" This answer will be read aloud in a live voice chat: talk like a friendly person, in short natural "
+              "sentences, say each product's name and price, no lists, no emojis, and end with one short follow-up "
+              "question (in Arabic e.g. \"تبي شي ثاني؟\").")
+
+
+def _history(history) -> list[dict]:
+    """Earlier turns of this chat (newest last), so follow-ups like "كم سعره؟" make sense."""
+    out = []
+    for turn in (history or [])[-6:]:
+        if isinstance(turn, dict) and turn.get("role") in ("user", "assistant") and str(turn.get("text") or "").strip():
+            out.append({"role": turn["role"], "content": str(turn["text"]).strip()[:400]})
+    return out
+
+
+FOLLOW_UP = re.compile(r"^(كم|بكم|وكم|سعره|سعرها|سعر|عنه|عنها|منه|منها|هذا|هذي|اياه|ايش هو|شو هو|وش هو|يوصل|توصيل|"
+                       r"how much|price|is it|does it|and the|what about)", re.I)
+
+
+def follow_up(question: str, history) -> str:
+    """Without AI, "كم سعره؟" alone means nothing: join it to the visitor's previous question."""
+    q = (question or "").strip()
+    prev = [t.get("text", "") for t in (history or []) if isinstance(t, dict) and t.get("role") == "user"]
+    if prev and len(q.split()) <= 4 and FOLLOW_UP.search(q):
+        return f"{str(prev[-1])[:200]} {q}"
+    return q
+
+
+def ask(question: str, products: list[dict], lang: str = "ar", history=None, voice: bool = False) -> dict:
     client = _client()
     if client is None or not products:
-        return {**ask_rules(question, products, lang), "source": "rules"}
+        return {**ask_rules(follow_up(question, history), products, lang), "source": "rules"}
     catalog = [{k: p.get(k) for k in ("id", "name_ar", "name_en", "price_aed", "unit", "category", "avail", "shop")}
                | {"about": (p.get("description_en") or "")[:120]} for p in products[:80]]
     try:
@@ -426,10 +480,13 @@ def ask(question: str, products: list[dict], lang: str = "ar") -> dict:
             model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), response_format={"type": "json_object"},
             temperature=0.3,
             messages=[{"role": "system", "content": ASK_PROMPT.format(lang="English" if lang == "en" else "Arabic")
+                       + (VOICE_HINT if voice else "")
                        + " You may explain the date varieties below even when no seller lists them yet.\n"
                        + __import__("app.dates", fromlist=["prompt_text"]).prompt_text()},
-                      {"role": "user", "content": "Catalog: " + json.dumps(catalog, ensure_ascii=False)
-                       + "\n\nVisitor: " + question[:500]}])
+                      {"role": "user", "content": "Catalog: " + json.dumps(catalog, ensure_ascii=False)},
+                      {"role": "assistant", "content": "{\"answer\": \"OK\", \"product_ids\": [], \"bundle_ids\": []}"},
+                      *_history(history),
+                      {"role": "user", "content": "Visitor: " + question[:500]}])
         out = json.loads(resp.choices[0].message.content or "{}")
         ids = {p["id"] for p in products}
         clean = lambda xs: [int(x) for x in (xs or []) if str(x).isdigit() and int(x) in ids][:6]
@@ -440,4 +497,4 @@ def ask(question: str, products: list[dict], lang: str = "ar") -> dict:
                 "bundle_ids": clean(out.get("bundle_ids")), "source": "ai"}
     except Exception as exc:
         log.warning("Ask failed, using rules: %s", exc)
-        return {**ask_rules(question, products, lang), "source": "rules"}
+        return {**ask_rules(follow_up(question, history), products, lang), "source": "rules"}
