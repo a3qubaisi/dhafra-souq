@@ -539,6 +539,8 @@ async def login(request: Request):
     body = await request.json()
     contact = normalize_phone(str(body.get("phone", "")))
     result = db.check_password(contact, str(body.get("password") or "")) if contact else "wrong"
+    if result == "wrong" and contact and not db.has_account(contact):
+        raise HTTPException(status_code=404, detail="No account with this number")
     if result == "locked":
         raise HTTPException(status_code=429, detail="Too many wrong tries — wait 15 minutes")
     if result != "ok":
@@ -562,6 +564,59 @@ def auth_me(request: Request):
     if not contact:
         raise HTTPException(status_code=401, detail="Not signed in")
     return me(contact)
+
+
+LIMIT_RESET = Limiter(8, 900)          # forgot-password requests and code tries per visitor
+
+
+@app.post("/api/auth/forgot")
+async def forgot_password(request: Request):
+    """Send a reset code on WhatsApp if the souq can send messages; otherwise the souq team gives it."""
+    LIMIT_RESET.check(client_ip(request))
+    body = await request.json()
+    contact = normalize_phone(str(body.get("phone", "")))
+    if contact is None:
+        raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    if not db.has_account(contact):
+        raise HTTPException(status_code=404, detail="No account with this number")
+    code = db.new_reset_code(contact)
+    text = (f"رمز تغيير كلمة السر في سوق الظفرة: {code}\nينتهي بعد {db.RESET_MINUTES} دقيقة. لا تعطيه لأحد.\n\n"
+            f"Dhafra Souq password reset code: {code} (valid {db.RESET_MINUTES} minutes). Don't share it.")
+    sent = await run_in_threadpool(whatsapp.send_message, "whatsapp:" + contact, text)
+    return {"sent": bool(sent)}
+
+
+@app.post("/api/auth/reset")
+async def reset_password(request: Request):
+    LIMIT_RESET.check(client_ip(request))
+    body = await request.json()
+    contact = normalize_phone(str(body.get("phone", "")))
+    if contact is None:
+        raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    new = check_password_rules(body.get("new"))
+    result = db.use_reset_code(contact, str(body.get("code") or ""))
+    if result != "ok":
+        raise HTTPException(status_code=429 if result == "locked" else 400,
+                            detail={"wrong": "Wrong code", "expired": "Code expired — ask for a new one",
+                                    "locked": "Too many wrong codes — ask for a new one"}[result])
+    db.set_password(contact, new)
+    response = Response(content=__import__("json").dumps(me(contact)), media_type="application/json")
+    set_session(response, request, contact)
+    return response
+
+
+@app.post("/api/admin/reset-code")
+async def admin_reset_code(request: Request):
+    """For the souq team: a code to send to a seller who forgot the password."""
+    require_admin(request)
+    body = await request.json()
+    contact = normalize_phone(str(body.get("phone", "")))
+    if contact is None:
+        raise HTTPException(status_code=400, detail="Enter a valid WhatsApp number")
+    code = db.new_reset_code(contact)
+    if code is None:
+        raise HTTPException(status_code=404, detail="No account with this number")
+    return {"phone": contact, "code": code, "minutes": db.RESET_MINUTES}
 
 
 @app.post("/api/auth/password")

@@ -785,3 +785,40 @@ def test_signed_in_seller_survives_a_server_restart(client, monkeypatch, tmp_pat
     assert db.session_contact(token) is None                     # signed out: the old cookie no longer works
     bad = "v1." + token.split(".")[1] + ".0000"
     assert db.session_contact(bad) is None                      # forged signature
+
+
+def test_forgot_password_and_change_password(client, monkeypatch):
+    from app import db, whatsapp
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://testserver")
+    monkeypatch.setenv("ADMIN_KEY", "team-key-1")
+    monkeypatch.setenv("RATE_LIMITS", "off")
+    sent = []
+    monkeypatch.setattr(whatsapp, "send_message", lambda to, body: sent.append((to, body)) or True)
+    client.post("/api/auth/signup", json={"name": "سالم", "phone": "0508880000", "password": "first-pass-1"})
+    client.post("/api/auth/logout")
+    # unknown number: a clear answer
+    assert client.post("/api/auth/login", json={"phone": "0509990000", "password": "whatever-1"}).status_code == 404
+    assert client.post("/api/auth/forgot", json={"phone": "0509990000"}).status_code == 404
+    assert client.post("/api/auth/login", json={"phone": "0508880000", "password": "wrong-pass-1"}).status_code == 401
+    # code on WhatsApp
+    r = client.post("/api/auth/forgot", json={"phone": "050 888 0000"})
+    assert r.json()["sent"] is True and sent[-1][0] == "whatsapp:+971508880000"
+    code = __import__("re").search(r"\b(\d{6})\b", sent[-1][1]).group(1)
+    assert client.post("/api/auth/reset", json={"phone": "0508880000", "code": "000000" if code != "000000" else "111111", "new": "second-pass-2"}).status_code == 400
+    r = client.post("/api/auth/reset", json={"phone": "0508880000", "code": code, "new": "second-pass-2"})
+    assert r.status_code == 200 and client.get("/api/auth/me").status_code == 200
+    assert client.post("/api/auth/reset", json={"phone": "0508880000", "code": code, "new": "third-pass-33"}).status_code == 400   # used once only
+    client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"phone": "0508880000", "password": "first-pass-1"}).status_code == 401
+    assert client.post("/api/auth/login", json={"phone": "0508880000", "password": "second-pass-2"}).status_code == 200
+    # change password while signed in
+    assert client.post("/api/auth/password", json={"old": "nope-nope-1", "new": "third-pass-33"}).status_code == 401
+    assert client.post("/api/auth/password", json={"old": "second-pass-2", "new": "third-pass-33"}).status_code == 200
+    # the souq team gives a code
+    assert client.post("/api/admin/reset-code", json={"phone": "0508880000"}).status_code == 401
+    d = client.post("/api/admin/reset-code", json={"phone": "0508880000"}, headers={"X-Admin-Key": "team-key-1"}).json()
+    assert len(d["code"]) == 6 and d["phone"] == "+971508880000"
+    # wrong codes lock after 5 tries
+    for _ in range(5):
+        client.post("/api/auth/reset", json={"phone": "0508880000", "code": "999999" if d["code"] != "999999" else "888888", "new": "fourth-pass-4"})
+    assert db.use_reset_code("+971508880000", d["code"]) == "locked"

@@ -52,6 +52,11 @@ PAGE = """<!DOCTYPE html>
     <section class="card"><h2>⏳ {{بائعين ينتظرون الموافقة|Sellers waiting for approval}} <span class="n" id="n1">0</span></h2><div id="pending"></div></section>
     <section class="card"><h2>🚩 {{بلاغات الزبائن|Buyer reports}} <span class="n" id="n2">0</span></h2><div id="reported"></div></section>
     <section class="card"><h2>👥 {{كل البائعين|All sellers}} <span class="n" id="n3">0</span></h2><div id="sellers"></div></section>
+    <section class="card"><h2>🔑 {{بائع نسي كلمة السر|A seller forgot the password}}</h2>
+      <p class="muted">{{اكتب رقمه، وأرسل له الرمز على الواتساب. يكتب الرمز وكلمة سر جديدة في صفحة البيع.|Enter their number, then send them the code on WhatsApp. They type it with a new password on the selling page.}}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="rphone" type="tel" dir="ltr" placeholder="05X XXX XXXX" style="flex:1;min-width:160px;padding:9px;border-radius:10px;border:1px solid #ddd;font:inherit">
+        <button type="button" class="act" id="rgo">{{أعطني رمز|Get a code}}</button></div>
+      <p id="rout" style="font-size:15px"></p></section>
   </div>
 </main>
 <script>
@@ -68,6 +73,15 @@ PAGE = """<!DOCTYPE html>
     if (!r.ok) throw new Error(await r.text());
     return r.json();
   }
+  document.addEventListener('click', async function (e) {
+    if (!e.target || !e.target.closest || !e.target.closest('#rgo')) return;
+    var out = document.getElementById('rout'); out.textContent = '';
+    try {
+      var d = await call('/api/admin/reset-code', {phone: document.getElementById('rphone').value});
+      out.textContent = T('الرمز: ' + d.code + ' — ينتهي بعد ' + d.minutes + ' دقيقة. أرسله للبائع على الواتساب ' + d.phone,
+                          'Code: ' + d.code + ' — valid ' + d.minutes + ' minutes. Send it to the seller on WhatsApp ' + d.phone);
+    } catch (x) { out.textContent = /404|No account/.test(String(x.message)) ? T('ما في حساب بهالرقم.', 'No account with this number.') : T('ما نجح: ', 'Failed: ') + x.message; }
+  });
   function img(p) { var i = el('img'); i.alt = ''; i.loading = 'lazy'; if (p.photo) i.src = '/media/' + encodeURIComponent(p.photo); return i; }
   function productLine(p) {
     var g = el('div', 'grow'); g.append(el('b', null, (T(p.name_ar, p.name_en) || p.name_ar || p.name_en || '') ));

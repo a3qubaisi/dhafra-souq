@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS accounts (
     failed INTEGER NOT NULL DEFAULT 0,
     locked_until REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS resets (
+    contact TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    expires_at REAL NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     contact TEXT NOT NULL,
@@ -469,3 +475,42 @@ def adopt_device_products(device_producer: str, contact: str) -> int:
     with connect() as c:
         return c.execute("UPDATE products SET producer=? WHERE producer=? AND status IN ('draft','live','pending','hidden')",
                          (account_producer(contact), device_producer)).rowcount
+
+
+
+# ---- Forgot password: a 6-digit code, sent on WhatsApp or given by the souq team -------------
+RESET_MINUTES = 15
+RESET_TRIES = 5
+
+
+def has_account(contact: str) -> bool:
+    with connect() as c:
+        return c.execute("SELECT 1 FROM accounts WHERE contact=?", (contact,)).fetchone() is not None
+
+
+def new_reset_code(contact: str) -> str | None:
+    """A fresh code for an existing account (the old one stops working). None if there is no account."""
+    if not has_account(contact):
+        return None
+    code = f"{_secrets.randbelow(10 ** 6):06d}"
+    with connect() as c:
+        c.execute("INSERT INTO resets (contact, code_hash, expires_at, tries) VALUES (?,?,?,0) "
+                  "ON CONFLICT(contact) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, tries=0",
+                  (contact, _token_hash(contact + ":" + code), _time.time() + RESET_MINUTES * 60))
+    return code
+
+
+def use_reset_code(contact: str, code: str) -> str:
+    """'ok', 'wrong', 'expired' or 'locked'. A used code can't be used again."""
+    code = "".join(ch for ch in str(code or "").translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")) if ch.isdigit())
+    with connect() as c:
+        row = c.execute("SELECT * FROM resets WHERE contact=?", (contact,)).fetchone()
+        if row is None or row["expires_at"] < _time.time():
+            return "expired"
+        if row["tries"] >= RESET_TRIES:
+            return "locked"
+        if not _hmac.compare_digest(_token_hash(contact + ":" + code), row["code_hash"]):
+            c.execute("UPDATE resets SET tries=tries+1 WHERE contact=?", (contact,))
+            return "wrong"
+        c.execute("DELETE FROM resets WHERE contact=?", (contact,))
+        return "ok"

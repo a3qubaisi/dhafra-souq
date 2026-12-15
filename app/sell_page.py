@@ -69,7 +69,9 @@ SELL_HTML = """<!DOCTYPE html>
   .pw { position:relative; } .pw button { position:absolute; inset-inline-end:6px; top:50%; transform:translateY(-50%);
         border:0; background:none; font-size:18px; cursor:pointer; padding:4px 6px; }
   .aerr { color:#b3261e; font-size:14px; min-height:1.2em; margin:8px 0 0; }
-  .who { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; }
+  .who { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; flex-wrap:wrap; }
+  .linkish { background:none; border:0; padding:0; color:var(--date, #7a3e1d); text-decoration:underline; font:inherit; cursor:pointer; }
+  #forgotBox, #pwBox { margin-top:10px; } #forgotBox input, #pwBox input { width:100%; }
   .who b { direction:ltr; unicode-bidi:embed; }
   .wait { background:#fff4d6; border:1px solid #f0d58a; border-radius:12px; padding:10px 12px; font-size:14px; margin:0 0 12px; }
   input[readonly] { background:#f6f1e7; color:var(--muted); }
@@ -126,10 +128,31 @@ SELL_HTML = """<!DOCTYPE html>
       <p class="aerr" id="aerr"></p>
       <button class="main" id="authGo">{{دخول|Sign in}}</button>
     </form>
-    <p class="hint">{{نسيت كلمة السر؟ كلّم إدارة السوق وبيعطونك كلمة سر جديدة.|Forgot your password? Contact the souq team for a new one.}}</p>
+    <p class="hint"><button type="button" class="linkish" id="forgotOpen">{{نسيت كلمة السر؟|Forgot your password?}}</button></p>
+    <form id="forgotBox" class="hidden" autocomplete="off">
+      <p class="hint">{{اكتب رقم الواتساب، وبيوصلك رمز من ٦ أرقام. إذا ما وصلك على الواتساب، كلّم إدارة السوق وبيعطونك الرمز.|Enter your WhatsApp number and you'll get a 6-digit code. If it doesn't arrive on WhatsApp, contact the souq team and they'll give you the code.}}</p>
+      <label class="f">{{رقم الواتساب|WhatsApp number}}</label>
+      <input type="tel" id="fphone" class="ltr" placeholder="05X XXX XXXX" inputmode="tel">
+      <button type="button" class="ghost" id="fsend" style="margin-top:8px">📲 {{أرسل لي الرمز|Send me the code}}</button>
+      <p class="hint" id="fsent"></p>
+      <label class="f">{{الرمز (٦ أرقام)|Code (6 digits)}}</label>
+      <input type="text" id="fcode" class="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+      <label class="f">{{كلمة السر الجديدة|New password}}</label>
+      <input type="password" id="fnew" minlength="8" maxlength="128" autocomplete="new-password">
+      <p class="hint">{{٨ حروف أو أرقام على الأقل.|At least 8 characters.}}</p>
+      <p class="aerr" id="ferr"></p>
+      <button class="main" id="fgo">{{غيّر كلمة السر وادخل|Change password and sign in}}</button>
+    </form>
   </section>
   <div id="whoCard" class="card who hidden"><span>👤 <b id="whoPhone" dir="ltr"></b> <span id="whoShop" class="hint"></span></span>
-    <button type="button" class="ghost" id="logout">{{خروج|Sign out}}</button></div>
+    <span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="ghost" id="pwOpen">🔑 {{تغيير كلمة السر|Change password}}</button>
+    <button type="button" class="ghost" id="logout">{{خروج|Sign out}}</button></span>
+    <form id="pwBox" class="hidden" style="flex-basis:100%;margin-top:10px" autocomplete="off">
+      <label class="f">{{كلمة السر الحالية|Current password}}</label><input type="password" id="pold" autocomplete="current-password">
+      <label class="f">{{كلمة السر الجديدة|New password}}</label><input type="password" id="pnew" minlength="8" maxlength="128" autocomplete="new-password">
+      <p class="aerr" id="perr"></p>
+      <button class="main" id="pgo">{{احفظ كلمة السر الجديدة|Save the new password}}</button>
+    </form></div>
   <div id="waitNote" class="wait hidden">⏳ {{حسابك جديد: أول منتج بينزل في السوق بعد موافقة الإدارة، وبعدها تنشر على طول.|New account: your first product appears after the souq team approves it; after that you publish straight away.}}</div>
   <div class="intro">
     <div><b>{{١|1}}</b>{{أضف صور منتجك (لين ٦)|Add photos of your product (up to 6)}}</div>
@@ -478,6 +501,58 @@ function signedOut() {
   $("whatsapp").readOnly = false; $("waNote").classList.add("hidden");
   if (!$("aphone").value) $("aphone").value = store("souq_phone", "");
 }
+// ---- Forgot password: a 6-digit code, then a new password ----
+$("forgotOpen").addEventListener("click", () => {
+  $("forgotBox").classList.toggle("hidden"); if (!$("fphone").value) $("fphone").value = $("aphone").value;
+  $("forgotBox").scrollIntoView({behavior: "smooth", block: "center"});
+});
+const postJ = (u, b) => fetch(u, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b)});
+$("fsend").addEventListener("click", async () => {
+  $("ferr").textContent = ""; $("fsent").textContent = ""; $("fsend").disabled = true;
+  try {
+    const r = await postJ("/api/auth/forgot", {phone: $("fphone").value});
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 404) $("ferr").innerHTML = both("هذا الرقم ما عنده حساب. سوّ حساب جديد من «حساب جديد».", "This number has no account — create one under “New account”.");
+    else if (r.status === 429) $("ferr").innerHTML = both("محاولات كثيرة، انتظر ١٥ دقيقة.", "Too many tries, wait 15 minutes.");
+    else if (!r.ok) $("ferr").innerHTML = both("اكتب رقم واتساب صحيح.", "Enter a valid WhatsApp number.");
+    else $("fsent").innerHTML = d.sent ? both("✅ أرسلنا الرمز على الواتساب.", "✅ We sent the code on WhatsApp.")
+                                       : both("✅ جاهز. اطلب الرمز من إدارة السوق على الواتساب، واكتبه تحت.", "✅ Ready. Ask the souq team for the code on WhatsApp, then type it below.");
+  } catch (x) { $("ferr").innerHTML = both("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
+  $("fsend").disabled = false;
+});
+$("forgotBox").addEventListener("submit", async e => {
+  e.preventDefault(); $("ferr").textContent = ""; $("fgo").disabled = true;
+  try {
+    const r = await postJ("/api/auth/reset", {phone: $("fphone").value, code: $("fcode").value, new: $("fnew").value});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = String(d.detail || "");
+      $("ferr").innerHTML = m.includes("8") ? both("كلمة السر لازم ٨ حروف على الأقل.", "Password must be at least 8 characters.")
+        : m.includes("expired") ? both("الرمز انتهى، اطلب رمز جديد.", "The code expired — ask for a new one.")
+        : m.includes("Too many") || r.status === 429 ? both("محاولات كثيرة، اطلب رمز جديد.", "Too many tries — ask for a new code.")
+        : m.includes("number") ? both("اكتب رقم واتساب صحيح.", "Enter a valid WhatsApp number.")
+        : both("الرمز غلط، تأكد منه.", "Wrong code — check it.");
+    } else {
+      save("souq_phone", $("fphone").value); $("forgotBox").classList.add("hidden"); $("fcode").value = ""; $("fnew").value = "";
+      signedIn(d); $("aerr").textContent = "";
+    }
+  } catch (x) { $("ferr").innerHTML = both("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
+  $("fgo").disabled = false;
+});
+// ---- Change password while signed in ----
+$("pwOpen").addEventListener("click", () => $("pwBox").classList.toggle("hidden"));
+$("pwBox").addEventListener("submit", async e => {
+  e.preventDefault(); $("perr").textContent = ""; $("pgo").disabled = true;
+  try {
+    const r = await postJ("/api/auth/password", {old: $("pold").value, new: $("pnew").value});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) $("perr").innerHTML = String(d.detail || "").includes("8") ? both("كلمة السر الجديدة لازم ٨ حروف على الأقل.", "The new password must be at least 8 characters.")
+      : r.status === 401 ? both("كلمة السر الحالية غلط.", "The current password is wrong.") : both("ما نجح، حاول مرة ثانية.", "Didn't work, try again.");
+    else { $("pold").value = ""; $("pnew").value = ""; $("pwBox").classList.add("hidden");
+           $("perr").textContent = ""; alert(T("✅ تغيّرت كلمة السر.", "✅ Password changed.")); }
+  } catch (x) { $("perr").innerHTML = both("ما في اتصال، حاول مرة ثانية.", "No connection, try again."); }
+  $("pgo").disabled = false;
+});
 $("authForm").addEventListener("submit", async e => {
   e.preventDefault(); $("aerr").textContent = ""; $("authGo").disabled = true;
   const body = {phone: $("aphone").value, password: $("apass").value, shop: $("ashop").value, name: $("aname").value};
@@ -486,7 +561,8 @@ $("authForm").addEventListener("submit", async e => {
       {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const m = {401: both("الرقم أو كلمة السر غلط.", "Wrong number or password."),
+      const m = {401: both("كلمة السر غلط. إذا نسيتها اضغط «نسيت كلمة السر؟».", "Wrong password. If you forgot it, tap “Forgot your password?”."),
+                 404: both("هذا الرقم ما عنده حساب. اضغط «حساب جديد» وسوّ حساب.", "This number has no account — tap “New account” to create one."),
                  409: both("هذا الرقم عنده حساب، ادخل من «دخول».", "This number already has an account — use Sign in."),
                  429: both("محاولات كثيرة، انتظر ١٥ دقيقة.", "Too many tries, wait 15 minutes."),
                  403: both("هذا الرقم ما يقدر يبيع في السوق.", "This number can't sell on the souq.")}[r.status];
