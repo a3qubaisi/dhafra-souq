@@ -769,3 +769,19 @@ def test_plain_background_is_removed_busy_photo_kept():
     data, ext = clean_image(buf.getvalue(), cut=True)
     assert ext == "webp" and Image.open(io.BytesIO(data)).mode == "RGBA"
     assert clean_image(buf.getvalue())[1] == "jpg"                                # web uploads: the page decides
+
+
+def test_signed_in_seller_survives_a_server_restart(client, monkeypatch, tmp_path):
+    import os
+    from app import db
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://testserver")   # plain http in tests, so the Secure flag is off
+    r = client.post("/api/auth/signup", json={"name": "سالم", "phone": "0507770000", "password": "palm-trees-88"})
+    assert r.status_code == 200 and client.get("/api/auth/me").status_code == 200
+    os.remove(os.environ["DATABASE_PATH"])                       # free plan: the server comes back with no data
+    assert client.get("/api/auth/me").status_code == 200          # still signed in
+    assert client.post("/api/listing", data={"text": "عسل سمر 150 درهم"}).status_code == 200
+    token = client.cookies.get("souq_session")
+    client.post("/api/auth/logout")
+    assert db.session_contact(token) is None                     # signed out: the old cookie no longer works
+    bad = "v1." + token.split(".")[1] + ".0000"
+    assert db.session_contact(bad) is None                      # forged signature

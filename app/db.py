@@ -383,31 +383,81 @@ def set_password(contact: str, password: str) -> bool:
     with connect() as c:
         changed = c.execute("UPDATE accounts SET pw_hash=?, salt=?, failed=0, locked_until=0 WHERE contact=?",
                             (_hash_pw(password, salt), salt, contact)).rowcount == 1
-        c.execute("DELETE FROM sessions WHERE contact=?", (contact,))   # sign out everywhere
+        c.execute("UPDATE sessions SET expires_at=0 WHERE contact=?", (contact,))   # sign out everywhere
         return changed
 
 
+# The sign-in cookie is signed, so a seller stays signed in when the free server restarts with an
+# empty database (Render's free plan keeps no disk). A row in `sessions` is still kept, for sign-out.
+_SECRET = None
+
+
+def _session_secret() -> bytes:
+    global _SECRET
+    if _SECRET is None:
+        base = os.getenv("SESSION_SECRET") or (("souq-session:" + os.getenv("OPENAI_API_KEY", "")) if os.getenv("OPENAI_API_KEY") else "")
+        _SECRET = _hl.sha256(base.encode()).digest() if base else _secrets.token_bytes(32)
+    return _SECRET
+
+
+def _sign(payload: str) -> str:
+    return _hmac.new(_session_secret(), payload.encode(), _hl.sha256).hexdigest()[:32]
+
+
 def new_session(contact: str) -> str:
-    token = _secrets.token_urlsafe(32)
+    exp = int(_time.time() + SESSION_DAYS * 86400)
+    payload = f"{contact}|{exp}|{_secrets.token_hex(6)}"
+    token = "v1." + _b64e(payload) + "." + _sign(payload)
     with connect() as c:
-        c.execute("DELETE FROM sessions WHERE expires_at < ?", (_time.time(),))
+        c.execute("DELETE FROM sessions WHERE expires_at < ? AND expires_at > 0", (_time.time(),))
         c.execute("INSERT INTO sessions (token_hash, contact, expires_at) VALUES (?,?,?)",
                   (_token_hash(token), contact, _time.time() + SESSION_DAYS * 86400))
     return token
 
 
 def session_contact(token: str):
-    if not token or len(token) > 100:
+    if not token or len(token) > 200:
         return None
     with connect() as c:
-        row = c.execute("SELECT contact FROM sessions WHERE token_hash=? AND expires_at > ?",
-                        (_token_hash(token), _time.time())).fetchone()
-    return row["contact"] if row else None
+        row = c.execute("SELECT contact, expires_at FROM sessions WHERE token_hash=?", (_token_hash(token),)).fetchone()
+        if row:                                    # known here: valid until it expires or is signed out (0)
+            return row["contact"] if row["expires_at"] > _time.time() else None
+        if not token.startswith("v1."):
+            return None
+        try:
+            _, body, sig = token.split(".")
+            payload = _b64d(body)
+            contact, exp, _nonce = payload.split("|")
+        except ValueError:
+            return None
+        if not _hmac.compare_digest(sig, _sign(payload)) or int(exp) < _time.time():
+            return None
+        # Signed but unknown here: fine only if the server lost its data (account gone too).
+        # If the account exists, this cookie was signed out or the password was changed.
+        if c.execute("SELECT 1 FROM accounts WHERE contact=?", (contact,)).fetchone():
+            return None
+        c.execute("INSERT OR IGNORE INTO sessions (token_hash, contact, expires_at) VALUES (?,?,?)",
+                  (_token_hash(token), contact, float(exp)))
+        return contact
+
+
+def _b64e(s: str) -> str:
+    import base64
+    return base64.urlsafe_b64encode(s.encode()).decode().rstrip("=")
+
+
+def _b64d(s: str) -> str:
+    import base64
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)).decode()
 
 
 def end_session(token: str) -> None:
+    """Sign out: the cookie is remembered as ended, so even a signed cookie can't come back."""
+    if not token:
+        return
     with connect() as c:
-        c.execute("DELETE FROM sessions WHERE token_hash=?", (_token_hash(token or ""),))
+        c.execute("INSERT INTO sessions (token_hash, contact, expires_at) VALUES (?, '', 0) "
+                  "ON CONFLICT(token_hash) DO UPDATE SET expires_at=0", (_token_hash(token),))
 
 
 def account_producer(contact: str) -> str:

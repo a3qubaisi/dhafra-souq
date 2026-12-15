@@ -350,13 +350,29 @@ $("make").addEventListener("click", async () => {
   photos.forEach((b, i) => fd.append("photos", b, `photo${i + 1}.${(b.type || "").includes("webp") ? "webp" : (b.type || "").includes("png") ? "png" : "jpg"}`));
   if (audio) fd.append("audio", audio, "voice." + (audioType.includes("mp4") ? "m4a" : "webm"));
   try {
-    const r = await fetch("/api/listing", {method: "POST", body: fd}); if (!r.ok) throw 0;
+    const r = await fetch("/api/listing", {method: "POST", body: fd});
+    if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).detail || ""), {code: r.status});
     const d = await r.json(); draftId = d.id;
     for (const f of FIELDS) $(f).value = d[f] ?? "";
     $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); ready2(); priceHint(); scrollTo(0, 0);
-  } catch (e) { alert(T("لم ينجح، حاول مرة أخرى", "Didn't work, please try again")); }
+  } catch (e) { failed(e); }
   $("make").disabled = false; $("make").textContent = "✨ " + T("اكتب إعلاني بالذكاء الاصطناعي", "Create my listing with AI");
 });
+// A clear reason instead of "didn't work". If the sign-in was lost, show the sign-in box;
+// the photos and the text stay on the page, so nothing has to be done again.
+function failed(e) {
+  const c = e && e.code, m = String((e && e.message) || "");
+  if (c === 401) {
+    signedOut(); $("aerr").innerHTML = both("انتهت جلستك، ادخل مرة ثانية (أو سوّ حساب جديد). صورك وكلامك محفوظين، بعدها اضغط الزر مرة ثانية.",
+      "Your session ended — please sign in again (or create a new account). Your photos and text are kept; then press the button again.");
+    $("auth").scrollIntoView({behavior: "smooth", block: "center"}); return;
+  }
+  alert(c === 429 ? T("محاولات كثيرة، انتظر دقايق وحاول مرة ثانية.", "Too many tries — wait a few minutes and try again.")
+      : c === 413 ? T("الصور كبيرة، جرّب صور أقل.", "The photos are too big — try fewer photos.")
+      : /image/i.test(m) ? T("أحد الملفات مب صورة، شيله وحاول مرة ثانية.", "One of the files isn't a photo — remove it and try again.")
+      : c ? T("لم ينجح، حاول مرة أخرى.", "Didn't work, please try again.")
+      : T("ما في اتصال بالإنترنت، تأكد وحاول مرة ثانية.", "No internet connection — check it and try again."));
+}
 // Real prices of similar products in the souq (facts, not advice).
 async function priceHint() {
   const box = $("priceHint"); box.textContent = "";
@@ -392,7 +408,7 @@ $("publish").addEventListener("click", async () => {
   body.price_aed = body.price_aed === "" ? null : Number(body.price_aed);
   try {
     const r = await fetch(`/api/listing/${draftId}/publish`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-    if (!r.ok) throw new Error((await r.json()).detail || "");
+    if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).detail || ""), {code: r.status});
     const d = await r.json(); save("souq_phone", $("whatsapp").value); save("souq_shop", $("shop").value);
     save("souq_delivery", $("delivery").checked); lastUrl = d.url;
     const waiting = d.status === "pending";
@@ -400,7 +416,7 @@ $("publish").addEventListener("click", async () => {
     $("qr").classList.toggle("hidden", waiting); $("doneLinks").classList.toggle("hidden", waiting); $("share").classList.toggle("hidden", waiting);
     $("qr").src = d.qr; $("pageLink").href = d.url; $("pageLink").textContent = "🔗 " + d.url; $("posterLink").href = d.poster;
     $("step2").classList.add("hidden"); $("step3").classList.remove("hidden"); scrollTo(0, 0); loadMine();
-  } catch (e) { alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
+  } catch (e) { if (e.code === 401 || e.code === 429 || !e.code) failed(e); else alert(T("لم يتم النشر", "Not published") + "\\n" + (e.message || "")); $("publish").disabled = false; }
 });
 $("share").addEventListener("click", () => {
   if (navigator.share) navigator.share({title: T("سوق الظفرة", "Dhafra Souq"), url: lastUrl}).catch(() => {});
