@@ -121,33 +121,6 @@ def _client():
     return OpenAI()
 
 
-TTS_STYLE = {
-    "ar": "Speak natural Emirati Gulf Arabic like a warm, friendly young man helping visitors at a heritage souq in "
-          "Al Dhafra. Relaxed, clear, smiling tone, normal pace, read prices naturally (e.g. ثلاث مية درهم).",
-    "en": "Speak like a warm, friendly local guide at a heritage souq in the UAE. Relaxed, clear, natural pace.",
-}
-
-
-def speech(text: str, lang: str = "ar") -> bytes | None:
-    """Natural voice for AI Support's answers (MP3). None when AI is off or the call fails."""
-    client = _client()
-    text = " ".join(str(text or "").split())[:600]
-    if client is None or not text:
-        return None
-    voice = os.getenv("TTS_VOICE", "ash")
-    try:
-        r = client.audio.speech.create(model=os.getenv("TTS_MODEL", "gpt-4o-mini-tts"), voice=voice, input=text,
-                                       instructions=TTS_STYLE["en" if lang == "en" else "ar"], response_format="mp3")
-        return r.content
-    except Exception as exc:
-        log.warning("Speech failed, trying tts-1: %s", exc)
-        try:
-            return client.audio.speech.create(model="tts-1", voice="onyx", input=text, response_format="mp3").content
-        except Exception as exc2:
-            log.warning("Speech failed: %s", exc2)
-            return None
-
-
 def audio_ext(content_type: str) -> str:
     """File extension Whisper understands, from e.g. 'audio/webm;codecs=opus'."""
     sub = (content_type or "").split(";")[0].split("/")[-1].strip().lower()

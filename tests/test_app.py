@@ -461,7 +461,7 @@ def test_ai_support_sections_follow_categories_and_no_chips(client, monkeypatch)
     from app import ai
     home = client.get("/").text
     assert "المساعد الذكي" in home and "AI Support" in home and "data-q-ar" not in home and 'class="ask-chips' not in home
-    assert '"sections"' in home and "webkitSpeechRecognition" in home and 'id="voiceMode"' in home
+    assert '"sections"' in home and "webkitSpeechRecognition" not in home and 'id="voiceMode"' not in home and "data-mic" not in home
     # a new section added by the owner is understood by its own name, with no extra keyword list
     monkeypatch.setitem(ai.CATEGORIES, "coffee_new", ("Arabic coffee", "قهوة عربية"))
     assert "عربية" in ai.search_words()["coffee_new"]
@@ -718,12 +718,9 @@ def test_product_word_shows_only_that_product():
     assert ids("ابا تمر") == {5, 6} and 5 in ids("ابا خلاص")
 
 
-def test_speak_and_history(client, monkeypatch):
+def test_chat_history(client, monkeypatch):
     from app import ai
-    assert client.post("/api/speak", json={"text": "هلا"}).status_code == 503      # no AI key: browser voice is used
-    monkeypatch.setattr(ai, "speech", lambda text, lang="ar": b"ID3fake-mp3")
-    r = client.post("/api/speak", json={"text": "عندنا سدو يدوي بـ 300 درهم", "lang": "ar"})
-    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content.startswith(b"ID3")
+    assert client.post("/api/speak", json={"text": "هلا"}).status_code in (404, 405)   # voice removed
     seen = {}
     def fake_ask(q, products, lang="ar", history=None, voice=False):
         seen.update(q=q, history=history, voice=voice)

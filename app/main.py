@@ -648,17 +648,6 @@ async def api_ask(request: Request, q: str = Form(""), lang: str = Form("ar"),
             if bundle else None}
 
 
-@app.post("/api/speak")
-async def api_speak(request: Request):
-    """AI Support's voice: a natural, Emirati-sounding reading of an answer (MP3)."""
-    LIMIT_ASK.check(client_ip(request))
-    body = await request.json()
-    sound = await run_in_threadpool(ai.speech, str(body.get("text") or ""), "en" if body.get("lang") == "en" else "ar")
-    if not sound:
-        raise HTTPException(status_code=503, detail="Voice not available")
-    return Response(content=sound, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
-
-
 @app.get("/api/price-hint")
 def api_price_hint(category: str, exclude: int | None = None):
     if category not in ai.CATEGORIES:
