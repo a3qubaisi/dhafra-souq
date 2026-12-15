@@ -28,8 +28,10 @@ SECTIONS = [
          "Pay when you receive the product. Never transfer money before you get it."),
         ("شيك على المنتج عند الاستلام، واسأل البائع عن أي تفاصيل قبل الطلب.",
          "Check the product when you receive it, and ask the seller anything before ordering."),
-        ("إذا شفت منتج مشبوه أو فيه احتيال، اضغط \"🚩 بلّغ عن هذا المنتج\" في صفحته. لو بلّغ عنه ثلاثة أشخاص يختفي لين تراجعه الإدارة.",
-         "If something looks wrong, tap \"🚩 Report this product\" on its page. After three different people report it, it is hidden until the souq team reviews it."),
+        ("إذا شفت منتج مشبوه أو فيه احتيال، اضغط \"🚩 بلّغ عن هذا المنتج\" في صفحته، والإدارة تراجع الإجراء.",
+         "If a product looks suspicious or like a scam, tap \"🚩 Report this product\" on its page, and the souq team reviews it."),
+        ("لو بلّغ عنه ثلاثة أشخاص يختفي لين تراجعه الإدارة.",
+         "If three people report it, it is hidden until the souq team reviews it."),
     ]),
     ("🔒", "الخصوصية", "Privacy", [
         ("من البائع نحفظ: رقم الواتساب، اسم المحل، ومعلومات المنتج وصوره، وعدد المشاهدات والطلبات.",
