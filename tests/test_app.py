@@ -748,3 +748,24 @@ def test_english_shop_and_unit():
     assert unit_en("شوال") == "شوال"                     # unknown unit: keep the seller's words
     assert shop_english("Liwa Farm") == "Liwa Farm"       # Latin names stay
     assert shop_english("") is None
+
+
+def test_plain_background_is_removed_busy_photo_kept():
+    import io, random
+    from PIL import Image, ImageDraw
+    from app.cutout import cutout
+    from app.main import clean_image
+    def photo(bg):
+        im = Image.new("RGB", (400, 300), bg); ImageDraw.Draw(im).ellipse((120, 70, 280, 230), fill=(150, 90, 40)); return im
+    for bg in ((255, 255, 255), (20, 20, 20), (235, 235, 235)):
+        out, info = cutout(photo(bg))
+        assert out is not None and info[0] == "ok"
+        assert out.getpixel((out.width // 2, out.height // 2))[3] == 255          # product stays solid
+        assert out.size[0] < 200                                                  # background cropped away
+    rnd = random.Random(1)
+    busy = Image.new("RGB", (300, 200)); busy.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(60000)])
+    assert cutout(busy)[0] is None                                                # real scene: left alone
+    buf = io.BytesIO(); photo((255, 255, 255)).save(buf, "JPEG")
+    data, ext = clean_image(buf.getvalue(), cut=True)
+    assert ext == "webp" and Image.open(io.BytesIO(data)).mode == "RGBA"
+    assert clean_image(buf.getvalue())[1] == "jpg"                                # web uploads: the page decides

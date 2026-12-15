@@ -147,18 +147,30 @@ async def check_signature(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Invalid Twilio signature")
 
 
-def clean_image(data: bytes) -> tuple[bytes, str] | None:
+def clean_image(data: bytes, cut: bool = False) -> tuple[bytes, str] | None:
     """Only real photos get stored. Re-saving drops hidden data such as the GPS location
-    phones put in photos, and keeps transparent backgrounds."""
+    phones put in photos, and keeps transparent backgrounds. With cut=True a plain background
+    (white, grey, black) is removed so the product sits on the page like the others."""
     try:
         from PIL import Image, ImageOps
         with Image.open(io.BytesIO(data)) as im:
             im = ImageOps.exif_transpose(im)
             im.thumbnail((1600, 1600))
             out = io.BytesIO()
+            if cut and im.mode not in ("RGBA", "LA") and os.getenv("CUTOUT", "on") != "off":
+                from .cutout import cutout
+                cutimg, _info = cutout(im)
+                if cutimg is not None:
+                    im = cutimg
             if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
-                im.convert("RGBA").save(out, "PNG", optimize=True)
-                return out.getvalue(), "png"
+                im = im.convert("RGBA")
+                box = im.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+                if box:                                   # trim empty transparent margins, keep a small gap
+                    pad = max(4, round(max(im.size) * 0.02))
+                    im = im.crop((max(0, box[0] - pad), max(0, box[1] - pad),
+                                  min(im.width, box[2] + pad), min(im.height, box[3] + pad)))
+                im.save(out, "WEBP", quality=90, method=4)
+                return out.getvalue(), "webp"
             im.convert("RGB").save(out, "JPEG", quality=88)
             return out.getvalue(), "jpg"
     except Exception:
@@ -171,7 +183,7 @@ def clean_image(data: bytes) -> tuple[bytes, str] | None:
 
 
 def save_photo(product_id: int, image: bytes, image_type: str) -> None:
-    cleaned = clean_image(image)
+    cleaned = clean_image(image, cut=True)      # WhatsApp / Telegram photos
     if cleaned is None:
         return
     data, ext = cleaned
@@ -403,7 +415,7 @@ async def api_listing(
             cleaned = clean_image(data)
             if cleaned is None:
                 raise HTTPException(status_code=400, detail="Photo must be an image")
-            images.append((cleaned[0], "image/png" if cleaned[1] == "png" else "image/jpeg"))
+            images.append((cleaned[0], {"png": "image/png", "webp": "image/webp"}.get(cleaned[1], "image/jpeg")))
     image, image_type = images[0] if images else (None, "image/jpeg")
     text = (text or "").strip()[:1500]
     if audio is not None:
@@ -421,7 +433,8 @@ async def api_listing(
     if images:
         names = []
         for n, (data, kind) in enumerate(images):
-            name = f"{product_id}{'' if n == 0 else f'-{n}'}.{'png' if 'png' in kind else 'jpg'}"
+            ext = "png" if "png" in kind else "webp" if "webp" in kind else "jpg"
+            name = f"{product_id}{'' if n == 0 else f'-{n}'}.{ext}"
             (media_dir() / name).write_bytes(data)
             names.append(name)
         db.set_photos(product_id, names)

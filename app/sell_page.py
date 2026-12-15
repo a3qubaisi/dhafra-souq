@@ -38,7 +38,10 @@ SELL_HTML = """<!DOCTYPE html>
   .big.on { border-style:solid; background:#fdecea; border-color:#c0392b; color:#c0392b; }
   #previews { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
   #previews div { position:relative; }
-  #previews img { width:100%; height:96px; object-fit:cover; border-radius:8px; display:block; }
+  #previews img { width:100%; height:96px; object-fit:contain; border-radius:8px; display:block;
+                  background:repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+  #previews .bgtoggle { position:absolute; bottom:4px; left:4px; border:0; border-radius:10px; background:rgba(0,0,0,.62);
+                        color:#fff; font:inherit; font-size:11px; padding:3px 7px; cursor:pointer; }
   #previews button { position:absolute; top:4px; left:4px; border:0; border-radius:50%; width:26px; height:26px;
                      background:rgba(0,0,0,.6); color:#fff; font-size:15px; line-height:26px; padding:0; cursor:pointer; }
   #previews .main-tag { position:absolute; bottom:4px; right:4px; background:var(--palm); color:#fff; font-size:11px;
@@ -143,7 +146,7 @@ SELL_HTML = """<!DOCTYPE html>
       <input id="camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="gallery" type="file" accept="image/*" multiple hidden>
       <div id="previews"></div>
-      <p class="hint" id="photoHint">{{تقدر تضيف لين ٦ صور|You can add up to 6 photos}}</p>
+      <p class="hint" id="photoHint">{{تقدر تضيف لين ٦ صور · الخلفية البيضاء أو السادة تنشال تلقائياً|You can add up to 6 photos · a white or plain background is removed automatically}}</p>
     </div>
     <div class="card">
       <h2>{{٢. تكلم عن منتجك|2. Describe it by voice}}</h2>
@@ -246,7 +249,7 @@ async function addPhotos(e) {
   for (const f of files) {
     if (photos.length >= MAX_PHOTOS) { alert(T("الحد ٦ صور", "Up to 6 photos")); break; }
     if (!f.type.startsWith("image")) continue;
-    photos.push(await shrink(f));
+    const p = await shrink(f); p.source = f; photos.push(p);
   }
   drawPhotos(); ready1();
 }
@@ -258,18 +261,74 @@ function drawPhotos() {
     x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove photo");
     x.onclick = () => { photos.splice(i, 1); drawPhotos(); ready1(); };
     d.append(img, x);
+    if (b.cut || b.uncut) {                 // background removed: let the seller keep the original instead
+      const u = document.createElement("button"); u.type = "button"; u.className = "bgtoggle";
+      u.textContent = b.cut ? T("↺ رجّع الخلفية", "↺ Keep background") : T("✨ شيل الخلفية", "✨ Remove background");
+      u.onclick = async () => { const nb = await shrink(b.source, !b.cut); nb.source = b.source; nb.uncut = !nb.cut; photos[i] = nb; drawPhotos(); };
+      d.append(u);
+    }
     if (i === 0) { const t = document.createElement("span"); t.className = "main-tag"; t.textContent = T("الرئيسية", "Main"); d.append(t); }
     box.append(d);
   });
-  $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} ` + T("صور", "photos") : T("تقدر تضيف لين ٦ صور", "You can add up to 6 photos");
+  const cuts = photos.filter(b => b.cut).length;
+  $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} ` + T("صور", "photos")
+    + (cuts ? T(" · ✨ شلنا الخلفية السادة تلقائياً", " · ✨ plain background removed automatically") : "")
+    : T("تقدر تضيف لين ٦ صور · الخلفية البيضاء أو السادة تنشال تلقائياً", "You can add up to 6 photos · a white or plain background is removed automatically");
 }
 $("camera").addEventListener("change", addPhotos);
 $("gallery").addEventListener("change", addPhotos);
-function shrink(file) {
+// Plain background (white, grey, black, one colour) behind the product → transparent, like the souq's photos.
+// A busy background (a room, a table, hands) is left alone, so a real photo is never damaged.
+function cutout(c) {
+  const ctx = c.getContext("2d"), w = c.width, h = c.height, n = w * h, TOL = 12;
+  let im; try { im = ctx.getImageData(0, 0, w, h); } catch (e) { return false; }
+  const d = im.data;
+  for (let i = 3; i < d.length; i += 40) if (d[i] < 250) return false;          // already transparent
+  const br = [], bgc = [0, 0, 0], edge = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  for (let k = 0; k < 3; k++) { const v = edge.map(i => d[i * 4 + k]).sort((a, b) => a - b); bgc[k] = v[v.length >> 1]; }
+  const dist = new Uint8Array(n);
+  for (let i = 0; i < n; i++) dist[i] = Math.max(Math.abs(d[i*4] - bgc[0]), Math.abs(d[i*4+1] - bgc[1]), Math.abs(d[i*4+2] - bgc[2]));
+  if (edge.filter(i => dist[i] <= TOL * 2).length / edge.length < 0.9) return false;   // not a plain background
+  const bg = new Uint8Array(n), stack = new Int32Array(n); let top = 0, count = 0;
+  for (const i of edge) if (dist[i] <= TOL && !bg[i]) { bg[i] = 1; stack[top++] = i; }
+  while (top) {
+    const i = stack[--top]; count++; const x = i % w;
+    if (x > 0 && !bg[i-1] && dist[i-1] <= TOL) { bg[i-1] = 1; stack[top++] = i - 1; }
+    if (x < w - 1 && !bg[i+1] && dist[i+1] <= TOL) { bg[i+1] = 1; stack[top++] = i + 1; }
+    if (i >= w && !bg[i-w] && dist[i-w] <= TOL) { bg[i-w] = 1; stack[top++] = i - w; }
+    if (i < n - w && !bg[i+w] && dist[i+w] <= TOL) { bg[i+w] = 1; stack[top++] = i + w; }
+  }
+  const frac = count / n; if (frac < 0.08 || frac > 0.92) return false;          // no clear product
+  const erode = (src, r) => {               // keep a pixel only if all pixels within r are product
+    const a = new Uint8Array(n), b = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let ok = 1;
+      for (let k = -r; k <= r && ok; k++) { const xx = x + k; if (xx < 0 || xx >= w || !src[y*w+xx]) ok = 0; } a[y*w+x] = ok; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let ok = 1;
+      for (let k = -r; k <= r && ok; k++) { const yy = y + k; if (yy < 0 || yy >= h || !a[yy*w+x]) ok = 0; } b[y*w+x] = ok; }
+    return b;
+  };
+  const fg = new Uint8Array(n); for (let i = 0; i < n; i++) fg[i] = bg[i] ? 0 : 1;
+  const outer = erode(fg, 1), inner = erode(fg, 2);
+  for (let i = 0; i < n; i++) {
+    let a = 0;
+    if (outer[i]) a = inner[i] ? 255 : Math.max(0, Math.min(255, Math.round((dist[i] - TOL) / (TOL * 3) * 255)));
+    if (a > 0 && a < 250) for (let k = 0; k < 3; k++)                       // take the background colour out of soft edges
+      d[i*4+k] = Math.max(0, Math.min(255, Math.round((d[i*4+k] * 255 - bgc[k] * (255 - a)) / a)));
+    d[i*4+3] = a;
+  }
+  ctx.putImageData(im, 0, 0);
+  return true;
+}
+function shrink(file, cut = true) {
   return new Promise(res => { const img = new Image();
     img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => res(b || file), "image/jpeg", .82); };
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      let done = false; try { done = cut && cutout(c); } catch (e) { done = false; }
+      if (!done) c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => { const out = b || file; out.cut = done; res(out); }, done ? "image/webp" : "image/jpeg", done ? .9 : .82); };
     img.onerror = () => res(file); img.src = URL.createObjectURL(file); });
 }
 $("rec").addEventListener("click", async () => {
@@ -288,7 +347,7 @@ $("rec").addEventListener("click", async () => {
 $("make").addEventListener("click", async () => {
   $("make").disabled = true; $("make").innerHTML = '<span class="spin">⏳</span> ' + T("الذكاء الاصطناعي يكتب…", "AI is writing…");
   const fd = new FormData(); fd.append("seller_key", key); fd.append("text", $("text").value.trim());
-  photos.forEach((b, i) => fd.append("photos", b, `photo${i + 1}.jpg`));
+  photos.forEach((b, i) => fd.append("photos", b, `photo${i + 1}.${(b.type || "").includes("webp") ? "webp" : (b.type || "").includes("png") ? "png" : "jpg"}`));
   if (audio) fd.append("audio", audio, "voice." + (audioType.includes("mp4") ? "m4a" : "webm"));
   try {
     const r = await fetch("/api/listing", {method: "POST", body: fd}); if (!r.ok) throw 0;
