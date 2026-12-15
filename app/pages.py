@@ -131,7 +131,7 @@ STORE_STYLE = """
                     radial-gradient(900px 500px at -10% 30%, #e7efdc 0%, transparent 55%), var(--sand);
          background-attachment:fixed; }
   .top { position:fixed; inset:0 0 auto 0; z-index:20; display:flex; align-items:center; justify-content:space-between;
-         padding:14px max(18px, calc((100vw - 1200px) / 2)); transition:background .25s, box-shadow .25s; }
+         padding:14px clamp(18px, 2.5vw, 40px); transition:background .25s, box-shadow .25s; }
   .top.solid { background:rgba(246,237,220,.82); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
                box-shadow:0 1px 0 rgba(122,62,29,.12); }
   .logo { text-decoration:none; color:var(--date); font-weight:800; font-size:19px; }
