@@ -21,8 +21,8 @@ STYLE = """
   .wrap { max-width:1000px; margin:0 auto; padding:16px 20px 32px; }
   .top .right { display:flex; gap:8px; align-items:center; }
   .top .lang { color:var(--date); background:rgba(255,255,255,.7); }
-  /* Transparent bar over the picture: a soft sand glow keeps the name readable on the palm leaves. */
-  .top:not(.solid) .logo { text-shadow:0 0 3px #f6eddc, 0 0 10px #f6eddc, 0 0 18px rgba(246,237,220,.9); }
+  /* Transparent bar over the picture: the name sits in a light pill, like the English button. */
+  .top:not(.solid) .logo { background:rgba(255,255,255,.7); border:1px solid var(--date); border-radius:22px; padding:6px 16px; font-size:16px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; }
   .chip { padding:6px 12px; border-radius:20px; background:#fff; text-decoration:none;
           color:var(--ink); font-size:14px; border:1px solid #e3d6bf; }
