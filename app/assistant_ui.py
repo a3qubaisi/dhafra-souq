@@ -365,6 +365,17 @@ SCRIPT = r"""<script>
     if (text !== undefined) vcap.textContent = text;
     vmute.classList.toggle('off', st !== 'listening');
   }
+  // No microphone for the site (not allowed, or a saved file): the keyboard's own mic still works
+  // without any permission, so open the box and point to it. The answer is still read out loud.
+  function noMic() {
+    var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    var mac = /Mac/.test(navigator.platform || '');
+    vState('idle', touch
+      ? T2('المايك مب مسموح للموقع، بس تقدر تتكلم: اضغط 🎙️ في الكيبورد وقول سؤالك، بعدين اضغط ↑', "The site can't use the mic, but you can still talk: tap 🎙️ on your keyboard, say your question, then tap ↑")
+      : (mac ? T2('المايك مب مسموح للموقع، بس تقدر تتكلم: اضغط زر 🌐 (Fn) مرتين وقول سؤالك، بعدين اضغط ↑', "The site can't use the mic, but you can still talk: press 🌐 (Fn) twice, say your question, then press ↑")
+             : T2('المايك مب مسموح للموقع، بس تقدر تتكلم: اضغط ⊞ Win + H وقول سؤالك، بعدين اضغط ↑', "The site can't use the mic, but you can still talk: press ⊞ Win + H, say your question, then press ↑")));
+    var box = V.querySelector('.vpill input'); if (box) { try { box.focus(); } catch (e) {} }
+  }
   function canRecord() {
     return location.protocol !== 'file:' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder;
   }
@@ -399,13 +410,13 @@ SCRIPT = r"""<script>
       rec.start(); vState('listening', T2('أسمعك… اضغط المايك لما تخلص', 'Listening… tap the mic when you are done'));
       setTimeout(function () { if (rec && rec.state === 'recording') rec.stop(); }, 15000);
     } catch (e) {
-      vState('idle', T2('اسمح للموقع يستخدم المايك من إعدادات المتصفح، أو اكتب سؤالك تحت.', 'Allow the microphone in your browser settings, or type below.'));
+      noMic();
     }
   }
   function listen() {
     if (!SR) {
       if (canRecord()) return record();
-      return vState('idle', T2('متصفحك ما يدعم الصوت، اكتب سؤالك تحت.', "Your browser doesn't support voice — type below."));
+      return noMic();
     }
     var me = sr = new SR(); heard = '';
     sr.lang = lang() === 'en' ? 'en-US' : 'ar-AE';
@@ -420,7 +431,7 @@ SCRIPT = r"""<script>
       var why = e.error; sr = null; heard = '';
       if ((why === 'not-allowed' || why === 'service-not-allowed' || why === 'network') && canRecord()) return record();
       if (why === 'not-allowed' || why === 'service-not-allowed')
-        return vState('idle', T2('اسمح للموقع يستخدم المايك من إعدادات المتصفح، أو اكتب سؤالك تحت.', 'Allow the microphone in your browser settings, or type below.'));
+        return noMic();
       if (why === 'aborted') return;
       vState('idle', T2('ما سمعت شي، اضغط المايك وجرّب مرة ثانية.', "I didn't catch that — tap the mic and try again."));
     };
@@ -432,7 +443,7 @@ SCRIPT = r"""<script>
         vState('idle', T2('ما سمعت شي، اضغط المايك وجرّب مرة ثانية.', "I didn't catch that — tap the mic and try again."));
     };
     try { sr.start(); vState('listening', T2('أسمعك…', 'Listening…')); }
-    catch (e) { sr = null; if (canRecord()) record(); else vState('idle', T2('الصوت ما اشتغل، اكتب سؤالك تحت.', "Voice didn't start — type below.")); }
+    catch (e) { sr = null; if (canRecord()) record(); else noMic(); }
   }
   function stopListening() {
     if (sr) { var x = sr; heard = heard || ''; x.stop(); }
