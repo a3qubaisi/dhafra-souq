@@ -22,7 +22,8 @@ STYLE = """
   .top .right { display:flex; gap:8px; align-items:center; }
   .top .lang { color:var(--date); background:rgba(255,255,255,.7); }
   /* Transparent bar over the picture: the name sits in a light pill, like the English button. */
-  .top:not(.solid) .logo { background:rgba(255,255,255,.7); border:1px solid var(--date); border-radius:22px; padding:6px 16px; font-size:16px; }
+  .top:not(.solid) .logo { display:inline-flex; align-items:center; height:36px; line-height:2; background:rgba(255,255,255,.7);
+                           border:1px solid var(--date); border-radius:22px; padding:0 16px; font-size:16px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; }
   .chip { padding:6px 12px; border-radius:20px; background:#fff; text-decoration:none;
           color:var(--ink); font-size:14px; border:1px solid #e3d6bf; }
