@@ -139,7 +139,17 @@ STORE_STYLE = """
   .pill { text-decoration:none; background:var(--date); color:#fff; padding:9px 16px; border-radius:22px;
           font-size:14px; font-weight:600; white-space:nowrap; }
   .hero { min-height:92vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-          text-align:center; padding:110px 22px 60px; position:relative; overflow:hidden; }
+          text-align:center; padding:110px 22px 60px; position:relative; overflow:hidden; isolation:isolate; }
+  /* Fort, palms and dunes behind the top of the page; a sand wash keeps the text and products readable. */
+  .hero::before { content:""; position:absolute; inset:0; z-index:-1;
+          background:radial-gradient(ellipse 40% 24% at 50% 30%, rgba(246,237,220,.78) 0%, rgba(246,237,220,.45) 55%, transparent 100%),
+                     linear-gradient(180deg, rgba(246,237,220,.30) 0%, rgba(246,237,220,.12) 30%,
+                     rgba(246,237,220,.45) 62%, rgba(246,237,220,.88) 86%, var(--sand, #f6eddc) 100%),
+                     url("/hero-1344.webp") center 40% / cover no-repeat; }
+  @media (max-width:699px) { .hero::before { background:radial-gradient(ellipse 75% 22% at 50% 33%, rgba(246,237,220,.8) 0%, rgba(246,237,220,.45) 60%, transparent 100%),
+                     linear-gradient(180deg, rgba(246,237,220,.35) 0%,
+                     rgba(246,237,220,.18) 30%, rgba(246,237,220,.5) 62%, rgba(246,237,220,.9) 86%, var(--sand, #f6eddc) 100%),
+                     url("/hero-900.webp") 42% 40% / cover no-repeat; } }
   .hero .eyebrow { color:var(--palm); font-weight:600; letter-spacing:.3px; margin:0 0 10px; font-size:15px; }
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .hero h1 { font-size:clamp(48px, 11vw, 112px); line-height:1; margin:0; color:var(--date); }
@@ -471,7 +481,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
             else f'<p class="empty">{L("لا توجد منتجات بعد", "No products yet")}</p>')
     body = (
         _nav()
-        + '<section class="hero"><span class="deco a">🌴</span>'
+        + '<section class="hero">'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="sr-only">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
         f'<p class="lead reveal">{L("تمور، عسل، سدو، عطور ومنتجات العزب — اطلب مباشرة من البائع على الواتساب.", "Dates, honey, Sadu, perfume and ezba produce — order straight from the seller on WhatsApp.")}</p>'

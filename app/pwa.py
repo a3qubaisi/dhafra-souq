@@ -81,6 +81,13 @@ def register(app: FastAPI, *, name: str, short: str, description: str, color: st
             raise HTTPException(status_code=404)
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
+    @app.get("/hero-{width}.webp", include_in_schema=False)
+    def hero_image(width: int):
+        path = STATIC / f"hero-{width}.webp"
+        if width not in (900, 1344) or not path.is_file():
+            raise HTTPException(status_code=404)
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "public, max-age=604800"})
+
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():
         return FileResponse(STATIC / "icon-64.png", media_type="image/png",
