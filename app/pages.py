@@ -442,8 +442,9 @@ def _tile(p, href: str, current: bool = False, badge: str = "") -> str:
             f'<em>{WA_ICON}{L("طلب سريع بالواتساب", "Quick order on WhatsApp")}</em></span></a>')
 
 
-def _nav(solid: bool = False) -> str:
-    return (f'<nav class="top{" solid keep" if solid else ""}"><a class="logo" href="/"><img class="logo-ic" src="/icon-64.png" srcset="/icon-64.png 1x, /icon-192.png 2x" alt="" width="30" height="30"> '
+def _nav(solid: bool = False, icon: bool = True) -> str:
+    ic = '<img class="logo-ic" src="/icon-64.png" srcset="/icon-64.png 1x, /icon-192.png 2x" alt="" width="30" height="30"> ' if icon else ""
+    return (f'<nav class="top{" solid keep" if solid else ""}"><a class="logo" href="/">{ic}'
             f'{L("سوق الظفرة", "Dhafra Souq")}</a><div class="right">{TOGGLE}'
             f'<a class="pill" href="/sell">{L("بيع منتجاتك", "Sell")}</a></div></nav>')
 
@@ -485,7 +486,7 @@ def catalog(products, stats: dict, active: str | None, slug_of=None, avail: str 
     grid = (f'<div class="tiles">{"".join(tiles)}</div>' if tiles
             else f'<p class="empty">{L("لا توجد منتجات بعد", "No products yet")}</p>')
     body = (
-        _nav()
+        _nav(icon=False)
         + '<section class="hero">'
         f'<p class="eyebrow reveal">{L("من مزارع وأسر الظفرة", "From Al Dhafra&#39;s farms and families")}</p>'
         f'<h1 class="sr-only">{L("سوق الظفرة", "Dhafra Souq")}</h1>'
