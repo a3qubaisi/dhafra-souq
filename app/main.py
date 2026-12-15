@@ -945,6 +945,49 @@ def media(name: str):
     return FileResponse(path)
 
 
+AI_DIR = os.path.join(os.path.dirname(__file__), "static", "ai")
+AI_FILES = {"ort.wasm.min.js": "text/javascript", "ort-wasm-simd-threaded.mjs": "text/javascript",
+            "ort-wasm-simd-threaded.wasm": "application/wasm", "u2netp.onnx": "application/octet-stream"}
+
+
+@app.get("/ai/{name}")
+def ai_file(name: str, request: Request):
+    """The small background-removal model and its runtime. They run on the seller's own phone,
+    so the free server is not slowed down. The big runtime file is kept gzipped."""
+    if name not in AI_FILES:
+        raise HTTPException(status_code=404)
+    cache = {"Cache-Control": "public, max-age=2592000"}
+    if name.endswith(".wasm"):
+        gz = os.path.join(AI_DIR, name + ".gz")
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            return FileResponse(gz, media_type=AI_FILES[name], headers={**cache, "Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+        import gzip
+        with open(gz, "rb") as f:
+            return Response(gzip.decompress(f.read()), media_type=AI_FILES[name], headers=cache)
+    return FileResponse(os.path.join(AI_DIR, name), media_type=AI_FILES[name], headers=cache)
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "ai": bool(os.getenv("OPENAI_API_KEY"))}
+
+
+@app.on_event("startup")
+def keep_awake() -> None:
+    """Render's free plan stops the server after 15 quiet minutes and its disk is wiped, so the
+    sellers' products and reports would be lost. A light request to our own address every
+    10 minutes keeps it running. Turn it off with KEEP_AWAKE=off."""
+    url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not url or os.getenv("KEEP_AWAKE", "on") == "off":
+        return
+
+    def loop() -> None:
+        import httpx
+        while True:
+            time.sleep(600)
+            try:
+                httpx.get(url + "/health", timeout=20)
+            except Exception:
+                pass
+
+    threading.Thread(target=loop, name="keep-awake", daemon=True).start()

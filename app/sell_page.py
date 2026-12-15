@@ -40,11 +40,12 @@ SELL_HTML = """<!DOCTYPE html>
   #previews div { position:relative; }
   #previews img { width:100%; height:96px; object-fit:contain; border-radius:8px; display:block;
                   background:repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
-  #previews .bgtoggle { position:absolute; bottom:4px; left:4px; border:0; border-radius:10px; background:rgba(0,0,0,.62);
-                        color:#fff; font:inherit; font-size:11px; padding:3px 7px; cursor:pointer; }
   #previews button { position:absolute; top:4px; left:4px; border:0; border-radius:50%; width:26px; height:26px;
                      background:rgba(0,0,0,.6); color:#fff; font-size:15px; line-height:26px; padding:0; cursor:pointer; }
-  #previews .main-tag { position:absolute; bottom:4px; right:4px; background:var(--palm); color:#fff; font-size:11px;
+  #previews .bgtoggle { top:auto; bottom:4px; left:4px; right:4px; width:auto; height:auto; border-radius:10px;
+                        background:rgba(0,0,0,.62); font:inherit; font-size:11px; line-height:1.5; padding:3px 4px;
+                        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #previews .main-tag { position:absolute; top:4px; right:4px; background:var(--palm); color:#fff; font-size:11px;
                         padding:1px 6px; border-radius:6px; }
   .hint { font-size:12px; color:var(--muted); margin-top:6px; }
   audio { width:100%; margin-top:10px; display:none; }
@@ -169,7 +170,7 @@ SELL_HTML = """<!DOCTYPE html>
       <input id="camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="gallery" type="file" accept="image/*" multiple hidden>
       <div id="previews"></div>
-      <p class="hint" id="photoHint">{{تقدر تضيف لين ٦ صور · الخلفية البيضاء أو السادة تنشال تلقائياً|You can add up to 6 photos · a white or plain background is removed automatically}}</p>
+      <p class="hint" id="photoHint">{{تقدر تضيف لين ٦ صور · الخلفية تنشال تلقائياً|You can add up to 6 photos · the background is removed automatically}}</p>
     </div>
     <div class="card">
       <h2>{{٢. تكلم عن منتجك|2. Describe it by voice}}</h2>
@@ -272,6 +273,7 @@ async function addPhotos(e) {
   for (const f of files) {
     if (photos.length >= MAX_PHOTOS) { alert(T("الحد ٦ صور", "Up to 6 photos")); break; }
     if (!f.type.startsWith("image")) continue;
+    $("photoHint").textContent = T("✨ نشيل الخلفية…", "✨ Removing the background…");
     const p = await shrink(f); p.source = f; photos.push(p);
   }
   drawPhotos(); ready1();
@@ -295,8 +297,8 @@ function drawPhotos() {
   });
   const cuts = photos.filter(b => b.cut).length;
   $("photoHint").textContent = photos.length ? `${photos.length} / ${MAX_PHOTOS} ` + T("صور", "photos")
-    + (cuts ? T(" · ✨ شلنا الخلفية السادة تلقائياً", " · ✨ plain background removed automatically") : "")
-    : T("تقدر تضيف لين ٦ صور · الخلفية البيضاء أو السادة تنشال تلقائياً", "You can add up to 6 photos · a white or plain background is removed automatically");
+    + (cuts ? T(" · ✨ شلنا الخلفية تلقائياً", " · ✨ background removed automatically") : "")
+    : T("تقدر تضيف لين ٦ صور · الخلفية تنشال تلقائياً", "You can add up to 6 photos · the background is removed automatically");
 }
 $("camera").addEventListener("change", addPhotos);
 $("gallery").addEventListener("change", addPhotos);
@@ -344,16 +346,57 @@ function cutout(c) {
   ctx.putImageData(im, 0, 0);
   return true;
 }
+// Any background (a table, a wall, a cloth): a small AI model finds the product, right here on the phone.
+let aiSession = null;
+function loadAI() {
+  if (aiSession) return aiSession;
+  aiSession = new Promise((res, rej) => {
+    const go = async () => { try {
+      ort.env.wasm.wasmPaths = "/ai/"; ort.env.wasm.numThreads = 1;
+      res(await ort.InferenceSession.create("/ai/u2netp.onnx", {executionProviders: ["wasm"]}));
+    } catch (e) { rej(e); } };
+    if (window.ort) return go();
+    const sc = document.createElement("script"); sc.src = "/ai/ort.wasm.min.js"; sc.onload = go; sc.onerror = rej; document.head.append(sc);
+  });
+  aiSession.catch(() => { aiSession = null; });
+  return aiSession;
+}
+async function aiCutout(c) {
+  const sess = await loadAI(), S = 320, w = c.width, h = c.height;
+  const t = document.createElement("canvas"); t.width = S; t.height = S;
+  const tx = t.getContext("2d"); tx.drawImage(c, 0, 0, S, S);
+  const px = tx.getImageData(0, 0, S, S).data, n = S * S, inp = new Float32Array(3 * n);
+  const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) inp[k * n + i] = (px[i * 4 + k] / 255 - mean[k]) / std[k];
+  const out = await sess.run({[sess.inputNames[0]]: new ort.Tensor("float32", inp, [1, 3, S, S])});
+  const m = out[sess.outputNames[0]].data;
+  let lo = Infinity, hi = -Infinity; for (let i = 0; i < n; i++) { if (m[i] < lo) lo = m[i]; if (m[i] > hi) hi = m[i]; }
+  if (!(hi - lo > 0.2)) return false;                                          // the model saw nothing
+  let fg = 0, sure = 0; const a = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = (m[i] - lo) / (hi - lo); if (v > 0.5) fg++; if (v < 0.15 || v > 0.85) sure++;
+    a[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, (v - 0.25) / 0.5)) * 255);   // crisper edges
+  }
+  if (fg / n < 0.03 || fg / n > 0.97 || sure / n < 0.8) return false;        // no clear product → keep the photo as it is
+  const mk = document.createElement("canvas"); mk.width = S; mk.height = S; mk.getContext("2d").putImageData(new ImageData(a, S, S), 0, 0);
+  const ctx = c.getContext("2d"); ctx.save(); ctx.globalCompositeOperation = "destination-in";
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(mk, 0, 0, w, h); ctx.restore();
+  return true;
+}
 function shrink(file, cut = true) {
   return new Promise(res => { const img = new Image();
-    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    img.onload = async () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height));
       const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      let done = false; try { done = cut && cutout(c); } catch (e) { done = false; }
-      if (!done) c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const draw = () => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); };
+      draw();
+      let done = false; try { done = cut && cutout(c); } catch (e) { done = false; }   // plain background: exact edges
+      if (cut && !done) { draw(); try { done = await aiCutout(c); } catch (e) { done = false; } }
+      if (!done) draw();
       c.toBlob(b => { const out = b || file; out.cut = done; res(out); }, done ? "image/webp" : "image/jpeg", done ? .9 : .82); };
     img.onerror = () => res(file); img.src = URL.createObjectURL(file); });
 }
+["camera", "gallery"].forEach(id => { const el = $(id); const lab = el && el.closest("label");
+  (lab || el) && (lab || el).addEventListener("click", () => { loadAI().catch(() => {}); }, {once: true}); });
 $("rec").addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") { recorder.stop(); return; }
   try {

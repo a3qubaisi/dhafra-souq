@@ -822,3 +822,15 @@ def test_forgot_password_and_change_password(client, monkeypatch):
     for _ in range(5):
         client.post("/api/auth/reset", json={"phone": "0508880000", "code": "999999" if d["code"] != "999999" else "888888", "new": "fourth-pass-4"})
     assert db.use_reset_code("+971508880000", d["code"]) == "locked"
+
+
+def test_background_model_files_are_served(client):
+    import gzip
+    r = client.get("/ai/u2netp.onnx")
+    assert r.status_code == 200 and len(r.content) > 4_000_000
+    r = client.get("/ai/ort-wasm-simd-threaded.wasm", headers={"Accept-Encoding": "identity"})
+    assert r.status_code == 200 and r.content[:4] == b"\0asm"
+    r = client.get("/ai/ort.wasm.min.js")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+    assert client.get("/ai/secret.py").status_code == 404
+    assert client.get("/ai/..%2Fmain.py").status_code == 404
