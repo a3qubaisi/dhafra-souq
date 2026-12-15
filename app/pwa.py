@@ -81,6 +81,11 @@ def register(app: FastAPI, *, name: str, short: str, description: str, color: st
             raise HTTPException(status_code=404)
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(STATIC / "icon-64.png", media_type="image/png",
+                            headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/maskable-{size}.png", include_in_schema=False)
     def icon_mask(size: int):
         path = STATIC / f"icon-mask-{size}.png"
