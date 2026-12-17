@@ -2,14 +2,14 @@
 
 Milestone 3 testing, 15 December 2026. Testers are people outside our team. We sent them the live link on WhatsApp and they used it on their own phones. Names are removed; only their role is shown.
 
-## Real listings from testers
+## Test listings made by testers
 
-| Date | Seller (role only) | Product listed | How |
+| Date | Tester (role only) | Product listed | How |
 | --- | --- | --- | --- |
 | 15 Dec 2026 | University student (male) | Arabic coffee, 35 AED | Made a seller account, uploaded a photo (background removed automatically), wrote one line, accepted the terms, published |
 | 15 Dec 2026 | University student (female) | Bo Ma'an dates, 35 AED | Made a seller account, uploaded a photo, typed only "تمر بو معان ب 35 درهم"; AI wrote the full Arabic and English listing; live in about two minutes |
 
-Both listings are live at https://dhafra-souq.onrender.com. The other products in the souq are a simulation (sample sellers and products) so visitors can try ordering.
+Both test listings are on https://dhafra-souq.onrender.com. The other products in the souq are a simulation (sample sellers and products) so visitors can try ordering.
 
 ## Tester feedback
 
