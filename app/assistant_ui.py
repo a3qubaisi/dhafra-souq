@@ -191,17 +191,25 @@ SCRIPT = r"""<script>
   // Same rules as the server's ask_rules(), for when there is no connection.
   function norm(t) { return (t || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).toLowerCase(); }
   function giftBox(pool, score, limit) {
-    var priced = pool.filter(function (p) { return p.price_aed; }), box = [], total = 0;
-    priced.slice().sort(function (a, b) { return a.price_aed - b.price_aed || score(b) - score(a); }).forEach(function (p) {
-      if (box.length < 4 && !box.some(function (b) { return b.category === p.category; }) && total + p.price_aed <= limit) { box.push(p); total += p.price_aed; }
-    });
-    box.slice().forEach(function (item, i) {
-      var up = priced.slice().sort(function (a, b) { return b.price_aed - a.price_aed; }).find(function (p) {
-        return p.category === item.category && box.indexOf(p) < 0 && p.price_aed > item.price_aed && total - item.price_aed + p.price_aed <= limit;
-      });
-      if (up) { total += up.price_aed - item.price_aed; box[i] = up; }
-    });
-    return box;
+    var priced = pool.filter(function (p) { return p.price_aed && p.price_aed <= limit; })
+      .sort(function (a, b) { return score(b) - score(a) || b.price_aed - a.price_aed; }).slice(0, 40);
+    var best = [], key = null;
+    function better(k) { for (var i = 0; i < 3; i++) { if (k[i] !== key[i]) return k[i] > key[i]; } return false; }
+    function walk(start, combo, total, cats) {
+      if (combo.length >= 2) {
+        var k = [Math.round(total * 100), combo.reduce(function (s, p) { return s + score(p); }, 0), -combo.length];
+        if (key === null || better(k)) { best = combo.slice(); key = k; }
+      }
+      if (combo.length === 4) return;
+      for (var i = start; i < priced.length; i++) {
+        var p = priced[i];
+        if (cats.indexOf(p.category) >= 0 || total + p.price_aed > limit) continue;
+        combo.push(p); walk(i + 1, combo, total + p.price_aed, cats.concat([p.category])); combo.pop();
+      }
+    }
+    walk(0, [], 0, []);
+    if (!best.length && priced.length) best = [priced.slice().sort(function (a, b) { return b.price_aed - a.price_aed; })[0]];
+    return best;
   }
   var LIST_WORDS = ['اصناف التمور', 'انواع التمور', 'اصناف التمر', 'انواع التمر', 'date varieties', 'types of dates', 'kinds of dates', 'dates varieties'];
   function clean(t) { return norm(t).replace(/\u0651/g, '').replace(/[أإآ]/g, 'ا'); }
@@ -279,11 +287,11 @@ SCRIPT = r"""<script>
     if (!gift) { var about = dateAnswer(q, ar); if (about) return about; }
     if (gift) {
       var limit = budget || 300, box = giftBox(pool, score, limit), total = box.reduce(function (s, p) { return s + p.price_aed; }, 0);
-      if (!box.length) return {answer: ar ? 'ما لقيت بوكس داخل ' + num(limit) + ' درهم.' : "I couldn't fit a box within AED " + num(limit) + '.', products: [], bundle: null};
+      if (!box.length) return {answer: ar ? 'ما لقيت منتجات داخل ' + num(limit) + ' درهم.' : "I couldn't find products within AED " + num(limit) + '.', products: [], bundle: null};
       return {answer: box.length === 1
-                ? (ar ? 'لقيت لك هدية وحدة ضمن ميزانيتك: ' + num(total) + ' درهم من ' + num(limit) + '.' : 'I found one gift within your budget: AED ' + num(total) + ' of ' + num(limit) + '.')
-                : (ar ? 'جهزت لك بوكس هدية من ' + box.length + ' منتجات من أقسام مختلفة، المجموع ' + num(total) + ' درهم ضمن ميزانيتك ' + num(limit) + '.'
-                      : "Here's a gift box of " + box.length + ' items from different sections: AED ' + num(total) + ', within your AED ' + num(limit) + '.'),
+                ? (ar ? 'لقيت لك منتج واحد ضمن ميزانيتك: ' + num(total) + ' درهم من ' + num(limit) + '.' : 'I found one product within your budget: AED ' + num(total) + ' of ' + num(limit) + '.')
+                : (ar ? 'جهزت لك ' + (box.length === 2 ? 'منتجين' : box.length + ' منتجات') + ' من أقسام مختلفة، المجموع ' + num(total) + ' درهم من ميزانيتك ' + num(limit) + '.'
+                      : 'Here are ' + box.length + ' products from different sections: AED ' + num(total) + ' of your AED ' + num(limit) + '.'),
               products: box, bundle: {ids: box.map(function (p) { return p.id; }), total: total}};
     }
     if (budget != null) pool = pool.filter(function (p) { return p.price_aed == null || p.price_aed <= budget; });
@@ -313,7 +321,7 @@ SCRIPT = r"""<script>
     log.append(list);
     if (res.bundle) {
       var tot = el('div', 'box-total');
-      tot.append(el('span', null, lang() === 'en' ? '🎁 Gift box total' : '🎁 مجموع البوكس'),
+      tot.append(el('span', null, lang() === 'en' ? 'Total' : 'المجموع'),
                  el('span', null, lang() === 'en' ? 'AED ' + num(res.bundle.total) : num(res.bundle.total) + ' درهم'));
       log.append(tot);
     }

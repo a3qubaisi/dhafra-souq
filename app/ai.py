@@ -303,19 +303,24 @@ def _norm(text: str) -> str:
 
 
 def _gift_box(pool: list[dict], score, limit: float) -> list[dict]:
-    """2-4 products from different categories within the budget: cheapest first, then upgrade."""
-    priced = [p for p in pool if p.get("price_aed")]
-    box, total = [], 0.0
-    for p in sorted(priced, key=lambda p: (p["price_aed"], -score(p))):
-        if len(box) < 4 and p.get("category") not in {b.get("category") for b in box} and total + p["price_aed"] <= limit:
-            box.append(p); total += p["price_aed"]
-    for i, item in enumerate(list(box)):          # use the budget better: pricier item, same category
-        for p in sorted(priced, key=lambda p: -p["price_aed"]):
-            if p.get("category") == item.get("category") and p not in box and p["price_aed"] > item["price_aed"] \
-                    and total - item["price_aed"] + p["price_aed"] <= limit:
-                total += p["price_aed"] - item["price_aed"]; box[i] = item = p
-                break
-    return box
+    """2-4 products from different sections that use as much of the budget as possible (never over it)."""
+    from itertools import combinations
+    priced = sorted([p for p in pool if p.get("price_aed") and p["price_aed"] <= limit],
+                    key=lambda p: (-score(p), -p["price_aed"]))[:40]
+    best, key = [], None
+    for n in (2, 3, 4):
+        for combo in combinations(priced, n):
+            if len({p.get("category") for p in combo}) < n:
+                continue
+            total = sum(p["price_aed"] for p in combo)
+            if total > limit:
+                continue
+            k = (round(total, 2), sum(score(p) for p in combo), -n)
+            if key is None or k > key:
+                best, key = list(combo), k
+    if not best and priced:
+        best = [max(priced, key=lambda p: (p["price_aed"], score(p)))]
+    return best
 
 
 def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
@@ -368,16 +373,16 @@ def ask_rules(question: str, products: list[dict], lang: str = "ar") -> dict:
         total = sum(p.get("price_aed") or 0 for p in box)
         if not box:
             cheapest = min((p["price_aed"] for p in pool if p.get("price_aed")), default=None)
-            msg = (f"ما لقيت بوكس داخل {limit:g} درهم. أرخص منتج بـ {cheapest:g} درهم." if ar else
-                   f"I couldn't fit a box within AED {limit:g}. The cheapest item is AED {cheapest:g}.") \
+            msg = (f"ما لقيت منتجات داخل {limit:g} درهم. أرخص منتج بـ {cheapest:g} درهم." if ar else
+                   f"I couldn't find products within AED {limit:g}. The cheapest item is AED {cheapest:g}.") \
                 if cheapest else ("ما في منتجات بأسعار للحين." if ar else "No priced products yet.")
             return {"answer": msg, "product_ids": [], "bundle_ids": []}
         if len(box) == 1:
-            msg = (f"لقيت لك هدية وحدة ضمن ميزانيتك: {total:g} درهم من {limit:g}." if ar else
-                   f"I found one gift within your budget: AED {total:g} of {limit:g}.")
+            msg = (f"لقيت لك منتج واحد ضمن ميزانيتك: {total:g} درهم من {limit:g}." if ar else
+                   f"I found one product within your budget: AED {total:g} of {limit:g}.")
         else:
-            msg = (f"جهزت لك بوكس هدية من {len(box)} منتجات من أقسام مختلفة، المجموع {total:g} درهم ضمن ميزانيتك {limit:g}."
-                   if ar else f"Here's a gift box of {len(box)} items from different sections: AED {total:g}, within your AED {limit:g}.")
+            msg = (f"جهزت لك {'منتجين' if len(box) == 2 else f'{len(box)} منتجات'} من أقسام مختلفة، المجموع {total:g} درهم من ميزانيتك {limit:g}."
+                   if ar else f"Here are {len(box)} products from different sections: AED {total:g} of your AED {limit:g}.")
         return {"answer": msg, "product_ids": [p["id"] for p in box], "bundle_ids": [p["id"] for p in box]}
     if budget is not None:
         pool = [p for p in pool if p.get("price_aed") is None or p["price_aed"] <= budget]
@@ -469,6 +474,8 @@ def follow_up(question: str, history) -> str:
 
 def ask(question: str, products: list[dict], lang: str = "ar", history=None, voice: bool = False) -> dict:
     client = _client()
+    if any(w in _norm(follow_up(question, history)) for w in GIFT_WORDS):
+        client = None     # a box within a budget is built by the code: exact sums, the budget well used
     if client is None or not products:
         return {**ask_rules(follow_up(question, history), products, lang), "source": "rules"}
     catalog = [{k: p.get(k) for k in ("id", "name_ar", "name_en", "price_aed", "unit", "category", "avail", "shop")}
