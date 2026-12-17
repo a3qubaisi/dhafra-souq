@@ -3,7 +3,7 @@
 **Tatweer Hackathon Edition 2 · Track 2: Community**
 Team Lafy: Abdulla Alqubaisi, Eissa Alqubaisi, Reem Alqubaisi
 
-**▶️ Demo video:** [docs/demo.mp4](docs/demo.mp4) — a real run of the working app on a phone (recorded with the same code that is deployed).
+**▶️ Demo video:** [docs/demo.mp4](docs/demo.mp4) — under 3 minutes: the problem, a real run of the working app on a phone (same code as deployed), proof from testers, and the plan.
 
 
 Hundreds of thousands of people visit Al Dhafra every year, with Liwa Festival the
