@@ -32,7 +32,7 @@ We looked for platforms that already help UAE farms, family businesses and home 
 3. **No commission and no middleman.** Buyers order straight from the seller on WhatsApp with a ready message (quantity, pickup or delivery). Pay on pickup is advised.
 4. **Only Al Dhafra.** One place for Liwa dates (20 local varieties), Sidr honey, oud and bakhoor, Sadu and palm-frond crafts, ezba produce such as camel milk, and desert tours.
 5. **From the festival to all year.** Every product gets a QR poster for the stall. A visitor scans it at Liwa and can order again months later.
-6. **AI Support for buyers** answers only from real products in the souq and builds gift boxes within a budget ("a gift for 200 dirhams").
+6. **AI Support for buyers** answers only from real products in the souq and picks products from different sections within a budget ("200 dirhams").
 7. **No app store:** it installs from a link, in Arabic and English.
 
 ## How we would work with what exists

@@ -110,7 +110,8 @@ CAT_TIPS = {   # safe, general fallbacks when the AI is not available
     "other": ("", ""),
 }
 
-GIFT_WORDS = ["هدية", "هدايا", "بوكس", "صندوق", "gift", "box", "present", "hamper"]
+GIFT_WORDS = ["هدية", "هدايا", "بوكس", "صندوق", "gift", "box", "present", "hamper",
+              "ميزانية", "ميزانيه", "ميزانيتي", "budget"]
 DELIVERY_WORDS = ["توصيل", "شحن", "للبيت", "البيت", "deliver", "shipping", "ship", "home"]
 
 
@@ -439,9 +440,9 @@ ASK_PROMPT = (
     "You are AI Support (المساعد الذكي), the friendly shopping assistant of Dhafra Souq, a heritage market in Al Dhafra, UAE. "
     "Answer in {lang}; if Arabic, use warm, simple Emirati dialect. Use ONLY the products in the catalog "
     "JSON (never invent products, prices, sellers, opening hours or events). Keep answers under 60 words. "
-    "For a gift box, choose 2-4 products from different categories whose prices add up to no more than "
+    "For a budget, choose 2-4 products from different categories whose prices add up to no more than "
     "the visitor's budget. If something isn't in the catalog, say so kindly. "
-    "Reply JSON only: {{\"answer\": text, \"product_ids\": [ids to show], \"bundle_ids\": [ids in the gift box, or []]}}."
+    "Reply JSON only: {{\"answer\": text, \"product_ids\": [ids to show], \"bundle_ids\": [ids in the budget set, or []]}}."
 )
 
 
