@@ -21,8 +21,6 @@ services:
         value: whatsapp:+16625064183
       - key: PUBLIC_BASE_URL
         sync: false
-      - key: ADMIN_KEY
-        generateValue: true
       - key: BACKUP_DATABASE_URL
         fromDatabase:
           name: dhafra-backup
