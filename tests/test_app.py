@@ -138,7 +138,7 @@ def test_catalog_filter_and_escaping(client):
 def test_help_and_empty(client):
     assert "نعم" in send(client, Body="مرحبا")
     assert "SELL" not in send(client, Body="")  # help text, no crash
-    assert client.get("/health").json() == {"ok": True, "ai": False}
+    assert {k: v for k, v in client.get("/health").json().items() if k != "backup"} == {"ok": True, "ai": False}
 
 
 def test_ai_never_invents_price():
@@ -834,3 +834,25 @@ def test_background_model_files_are_served(client):
     assert r.status_code == 200 and "javascript" in r.headers["content-type"]
     assert client.get("/ai/secret.py").status_code == 404
     assert client.get("/ai/..%2Fmain.py").status_code == 404
+
+
+def test_backup_survives_a_wiped_disk(tmp_path, monkeypatch):
+    """Needs a Postgres URL in BACKUP_TEST_URL; skipped otherwise."""
+    import os, sqlite3, pytest
+    from app import backup
+    url = os.getenv("BACKUP_TEST_URL")
+    if not url:
+        pytest.skip("no test database")
+    monkeypatch.setenv("BACKUP_DATABASE_URL", url)
+    db_file, media = tmp_path / "d" / "a.db", tmp_path / "d" / "m"
+    media.mkdir(parents=True)
+    con = sqlite3.connect(db_file); con.execute("create table t (x)"); con.execute("insert into t values ('kept')"); con.commit(); con.close()
+    (media / "1.jpg").write_bytes(b"photo-bytes")
+    name = "test-" + tmp_path.name
+    assert backup.save(name, db_file, media, force=True)
+    assert not backup.save(name, db_file, media)          # nothing changed, nothing sent
+    import shutil; shutil.rmtree(tmp_path / "d")          # the free server's disk is wiped
+    assert backup.restore(name, db_file, media)
+    assert sqlite3.connect(db_file).execute("select x from t").fetchone()[0] == "kept"
+    assert (media / "1.jpg").read_bytes() == b"photo-bytes"
+    assert not backup.restore(name, db_file, media)       # never overwrites a disk that has data

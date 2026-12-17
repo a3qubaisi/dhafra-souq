@@ -326,6 +326,13 @@ async def telegram_update(request: Request):
 
 
 @app.on_event("startup")
+def restore_saved_copy() -> None:
+    """Runs first: on a fresh disk, bring back the database and photos from the saved copy."""
+    from . import backup
+    backup.restore("souq", Path(os.getenv("DATABASE_PATH", "data/souq.db")), media_dir())
+
+
+@app.on_event("startup")
 def load_samples() -> None:
     from . import seed
     added = seed.load(media_dir())
@@ -969,7 +976,20 @@ def ai_file(name: str, request: Request):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "ai": bool(os.getenv("OPENAI_API_KEY"))}
+    from . import backup
+    return {"ok": True, "ai": bool(os.getenv("OPENAI_API_KEY")), "backup": backup.status()}
+
+
+@app.on_event("startup")
+def keep_saved_copy() -> None:
+    from . import backup
+    backup.start("souq", Path(os.getenv("DATABASE_PATH", "data/souq.db")), media_dir())
+
+
+@app.on_event("shutdown")
+def save_before_stop() -> None:
+    from . import backup
+    backup.save("souq", Path(os.getenv("DATABASE_PATH", "data/souq.db")), media_dir())
 
 
 @app.on_event("startup")

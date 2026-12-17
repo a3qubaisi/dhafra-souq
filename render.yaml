@@ -23,3 +23,13 @@ services:
         sync: false
       - key: ADMIN_KEY
         generateValue: true
+      - key: BACKUP_DATABASE_URL
+        fromDatabase:
+          name: dhafra-backup
+          property: connectionString
+
+databases:
+  - name: dhafra-backup
+    plan: free
+    databaseName: dhafra_backup
+    user: dhafra
