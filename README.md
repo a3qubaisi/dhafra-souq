@@ -5,6 +5,8 @@ Team Lafy: Abdulla Alqubaisi, Eissa Alqubaisi, Reem Alqubaisi
 
 **▶️ Demo video:** [docs/demo.mp4](docs/demo.mp4) — under 3 minutes: the problem, a real run of the working app on a phone (same code as deployed), proof from testers, and the plan.
 
+**📎 Submission files:** [Pitch deck (8 slides)](docs/pitch-deck.pdf) · [Demo video](docs/demo.mp4) · [Existing solutions](docs/existing-solutions.md) · [Evidence from testers](docs/evidence.md) · [AI tools used](docs/ai-tools.md)
+
 
 Hundreds of thousands of people visit Al Dhafra every year, with Liwa Festival the
 biggest event, but most of what they spend leaves when they do. Dhafra Souq lets any
