@@ -48,3 +48,19 @@ def load(media_dir: Path) -> int:
                       (phone, p["shop"], db.now()))
             added += 1
     return added
+
+
+OLD_DEMO_CONTACT = "+971501112233"
+
+
+def move_demo_contact() -> int:
+    """Moves the sample products already saved on the live site from the old demo number to the owner's number."""
+    if not wanted():
+        return 0
+    new = os.getenv("SEED_CONTACT") or "+971561005557"
+    with db.connect() as c:
+        n = c.execute("UPDATE products SET contact = ? WHERE contact = ?", (new, OLD_DEMO_CONTACT)).rowcount
+        c.execute("UPDATE OR IGNORE sellers SET contact = ? WHERE contact = ?", (new, OLD_DEMO_CONTACT))
+        c.execute("INSERT OR IGNORE INTO sellers (contact, status, shop, created_at) "
+                  "SELECT ?, 'approved', shop, ? FROM products WHERE contact = ? LIMIT 1", (new, db.now(), new))
+    return n

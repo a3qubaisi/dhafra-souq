@@ -341,6 +341,14 @@ def load_samples() -> None:
 
 
 @app.on_event("startup")
+def move_sample_contact() -> None:
+    from . import seed
+    moved = seed.move_demo_contact()
+    if moved:
+        logging.info("Moved %s sample products to the owner's number", moved)
+
+
+@app.on_event("startup")
 def connect_telegram() -> None:
     if base_url():
         telegram.set_webhook(base_url() + "/telegram")
