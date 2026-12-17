@@ -89,7 +89,7 @@ def test_qr_scan_and_order_redirect(client):
     order = client.get("/p/1/order", follow_redirects=False)
     assert order.status_code == 303
     location = unquote(order.headers["location"])
-    assert location.startswith("https://wa.me/971501112233?text=")
+    assert location.startswith("https://api.whatsapp.com/send?phone=971501112233&text=")
     assert "https://souq.example.com/p/1" in location
     stats = client.get("/api/stats").json()
     assert stats["scans"] == 1 and stats["order_clicks"] == 1 and stats["views"] == 0
@@ -206,7 +206,7 @@ def test_whatsapp_seller_still_gets_wa_link(client):
     send(client, Body="dates 40 AED")
     send(client, Body="YES")
     loc = client.get("/p/1/order", follow_redirects=False).headers["location"]
-    assert loc.startswith("https://wa.me/971501112233")
+    assert loc.startswith("https://api.whatsapp.com/send?phone=971501112233")
 
 
 KEY = "seller-key-123456"
@@ -242,7 +242,7 @@ def test_seller_app_full_flow(client):
     page = client.get("/p/1")
     assert page.status_code == 200 and "Khalas dates" in page.text and "AED 45 / 1 kg" in page.text
     loc = client.get("/p/1/order", follow_redirects=False).headers["location"]
-    assert loc.startswith("https://wa.me/971501112233?text=")
+    assert loc.startswith("https://api.whatsapp.com/send?phone=971501112233&text=")
 
     mine = client.post("/api/my", json={"seller_key": KEY}).json()
     assert [p["id"] for p in mine] == [1] and mine[0]["order_clicks"] == 1

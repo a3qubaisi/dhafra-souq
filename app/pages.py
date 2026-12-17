@@ -545,7 +545,7 @@ def _product_block(p, slug: str | None = None) -> str:
             f'🏪 {L("كل منتجات البائع", "All products from this seller")}</a>' if slug else "")
     share = ('<button class="share" onclick="(async()=>{const u=location.origin+\'/p/' + str(p["id"]) + '\';'
              'try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){return}'
-             'location.href=\'https://wa.me/?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
+             'location.href=\'https://api.whatsapp.com/send?text=\'+encodeURIComponent(document.title+\' \'+u)})()">'
              f'📤 {L("شارك", "Share")}</button>')
     avail = p["avail"] if "avail" in keys and p["avail"] in ("pickup", "delivery", "both") else "pickup"
     badges = []
@@ -691,7 +691,8 @@ def order_message(p, page_url: str, qty: int = 1, mode: str = "pickup", lang: st
 def whatsapp_order_link(producer: str, p, page_url: str, qty: int = 1, mode: str = "pickup",
                         lang: str = "ar") -> str:
     digits = "".join(ch for ch in producer if ch.isdigit())
-    return f"https://wa.me/{digits}?text={quote(order_message(p, page_url, qty, mode, lang))}"
+    # api.whatsapp.com keeps emoji intact; the wa.me short link turns them into "�" when it redirects
+    return f"https://api.whatsapp.com/send?phone={digits}&text={quote(order_message(p, page_url, qty, mode, lang))}"
 
 
 def policy() -> str:
